@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_CAST, DEFAULT_VERTICAL, VERTICALS, loadCast, verticalFrom } from '../src/cast.js';
-import { renderTalkTrackMarkdown } from '../src/story.js';
+import { renderTalkTrackMarkdown, buildStory } from '../src/story.js';
 import { call, isolateSharedEnv, withServer } from './helpers.js';
 
 isolateSharedEnv();
@@ -51,6 +51,13 @@ test('the airline run, rendered end to end with no vertical chosen, shows AirGua
     assert.ok(text.includes('.airguard.example'), 'the host is shown');
     assert.deepEqual(leaks(text), []);
   });
+});
+
+test('the intro on the default M2M gate page names the customer; another pack names its own brand', () => {
+  assert.match(buildStory(DEFAULT_CAST).intro, /^The AirGuard Airlines agent on AgentCore Runtime asks AgentCore Identity/);
+  const fin = buildStory(VERTICALS.finance).intro;
+  assert.match(fin, /^The Fabrikam Bank agent on AgentCore Runtime/);
+  assert.ok(!/AirGuard/i.test(fin));
 });
 
 test('the generated talk track for the default carries an airline example and no retired name or invoice wording', () => {
