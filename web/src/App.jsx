@@ -40,10 +40,10 @@ export const TABS = [
 // The H2 2026 release tab carries its own release-claim banner (an UNVERIFIED label, not the simulation banner), in presenter mode too.
 export const RELEASE_TABS = ["obo"];
 // The Real-or-mock modal's lines (it replaced the simulation banner, which said the same two things from the server's story and a fixed fallback).
-// Until /api/info answers, or if it fails, the modal says MOCK: the cautious label.
+// Until /api/info answers, or if it fails, the mode is not known and the modal shows nothing (mode={null}).
 export const MODE_LINES = {
   mock: "Everything on this page is simulated: a mock PingOne token and mock AgentCore checks. Nothing here calls a real gateway, identity provider, AWS account or tenant.",
-  real: "The Real tab mints a live PingOne token through AWS AgentCore Identity, and that token is real and short-lived. The scenario gate and the other tabs are still the mock model.",
+  real: "The Real tab makes live calls to AWS AgentCore Identity and PingOne: an M2M token mint and a 3LO sign-in by a real PingOne user. Those tokens are real and short-lived. The scenario gate and the other tabs are still the mock model.",
 };
 
 const hashParts = () => {
@@ -186,7 +186,7 @@ export default function App() {
       <HelpDialog isOpen={helpOpen} onClose={() => setHelpOpen(false)} sections={HELP_SECTIONS} docsUrl="https://github.com/curtismu7/agentcore-pingone-demo-LAB#readme" />
 
       </main>
-      <ModeModal mode={info?.source === "real" ? "real" : "mock"} lines={MODE_LINES} storageKey="apd-mode" />
+      <ModeModal mode={info ? (info.source === "real" ? "real" : "mock") : null} lines={MODE_LINES} storageKey="apd-mode" />
     </div>
   );
 }

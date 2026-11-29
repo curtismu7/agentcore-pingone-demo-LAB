@@ -113,6 +113,8 @@ afterEach(() => sessionStorage.clear());
 
 // The lab sections are the shell-bar's pill nav links (STANDALONE-UI-PATTERNS section 1); the current one has aria-current="page".
 const nav = () => within(screen.getByRole("navigation", { name: "Lab sections" }));
+// The mode modal owns the keyboard while it is open (presenter hotkeys do not reach the page): dismiss it before a test presses keys.
+const dismiss = async () => { fireEvent.click(await screen.findByTestId("mode-modal-ok")); await waitFor(() => expect(screen.queryByTestId("mode-modal")).toBeNull()); };
 const ready = async () => { render(<App />); await screen.findByText("Allowed: act.sub matches"); await screen.findByTestId("verdict"); };
 
 describe("shell", () => {
@@ -297,20 +299,32 @@ describe("diagram tab", () => {
 });
 
 describe("talk track and presenter mode", () => {
-  it("lists the talk track; presenter mode keeps the mode modal and shows the say-text; Esc leaves", async () => {
+  it("while the mode modal is open P does nothing (the modal owns the keyboard); Esc closes the modal, not the page", async () => {
     await ready();
+    await userEvent.keyboard("p");
+    expect(document.querySelector(".app--presenter")).toBeNull();
+    expect(screen.getByTestId("mode-modal")).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
+    await userEvent.keyboard("p");
+    expect(document.querySelector(".app--presenter")).not.toBeNull();
+  });
+  it("lists the talk track; presenter mode shows the say-text and the dismissed mode modal stays away; Esc leaves", async () => {
+    await ready();
+    await dismiss();
     await userEvent.click(nav().getByRole("link", { name: "Talk track" }));
     expect(screen.getByTestId("talk-track")).toHaveTextContent("Everything is simulated.");
     await userEvent.click(nav().getByRole("link", { name: "M2M gate" }));
     await userEvent.keyboard("p");
     expect(await screen.findByTestId("presenter-say")).toHaveTextContent("Walk the five scenarios.");
-    expect(screen.getByTestId("mode-modal")).toHaveTextContent(/^MOCK/);
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
     expect(document.querySelector(".app--presenter")).not.toBeNull();
     await userEvent.keyboard("{Escape}");
     expect(document.querySelector(".app--presenter")).toBeNull();
   });
-  it("P ignores modifier keys (Cmd/Ctrl/Alt+P is the browser's) and keystrokes in a text box; Esc keeps the mode modal", async () => {
+  it("P ignores modifier keys (Cmd/Ctrl/Alt+P is the browser's) and keystrokes in a text box; Esc leaves presenter mode", async () => {
     await ready();
+    await dismiss();
     await userEvent.keyboard("{Control>}p{/Control}{Meta>}p{/Meta}{Alt>}p{/Alt}");
     expect(document.querySelector(".app--presenter")).toBeNull();
     await userEvent.click(screen.getByLabelText(/Token claims/));
@@ -319,13 +333,12 @@ describe("talk track and presenter mode", () => {
     await userEvent.click(document.body);
     await userEvent.keyboard("P");
     expect(document.querySelector(".app--presenter")).not.toBeNull();
-    expect(screen.getByTestId("mode-modal")).toBeVisible();
     await userEvent.keyboard("{Escape}");
     expect(document.querySelector(".app--presenter")).toBeNull();
-    expect(screen.getByTestId("mode-modal")).toBeVisible();
   });
   it("presenter mode on the 3LO tab shows the 3LO entries", async () => {
     await ready();
+    await dismiss();
     await userEvent.click(nav().getByRole("link", { name: "USER_FEDERATION (3LO)" }));
     await screen.findByTestId("three-lo-tab");
     await userEvent.keyboard("p");
@@ -342,7 +355,7 @@ describe("diagram edge labels", () => {
 });
 
 describe("the mode modal: shown on every tab and in presenter mode, in every state the old banner had, and no simulation banner left", () => {
-  it("is visible on every tab and in presenter mode, and no simulation banner element is on the page", async () => {
+  it("is visible on every tab, and no simulation banner element is on the page; once dismissed it stays away through presenter mode", async () => {
     await ready();
     for (const name of ["M2M gate", "USER_FEDERATION (3LO)", "On-behalf-of", "Diagram", "Talk track"]) {
       await userEvent.click(nav().getByRole("link", { name }));
@@ -351,9 +364,10 @@ describe("the mode modal: shown on every tab and in presenter mode, in every sta
       expect(document.querySelector("main > .banner, [data-testid=banner]")).toBeNull();
     }
     await userEvent.click(nav().getByRole("link", { name: "M2M gate" }));
+    await dismiss();
     await userEvent.keyboard("p");
     await screen.findByTestId("presenter-say");
-    expect(screen.getByTestId("mode-modal")).toBeVisible();
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
   });
   it("closes on Got it and stays closed after a same-session remount", async () => {
     const { unmount } = render(<App />);
@@ -363,37 +377,41 @@ describe("the mode modal: shown on every tab and in presenter mode, in every sta
     await ready();
     expect(screen.queryByTestId("mode-modal")).toBeNull();
   });
-  it("until /api/scenarios answers the modal is the fixed MOCK text, never blank and never claiming anything else", async () => {
+  it("while /api/scenarios is still loading the modal already tells the mode /api/info reported", async () => {
     override.scenarios = () => new Promise(() => {});
     render(<App />);
-    expect(screen.getByTestId("mode-modal")).toHaveTextContent(MODE_LINES.mock);
+    expect(await screen.findByTestId("mode-modal")).toHaveTextContent(MODE_LINES.mock);
     expect(screen.getByTestId("mode-modal")).toHaveAttribute("data-mode", "mock");
     expect(MODE_LINES.mock).toMatch(/^Everything on this page is simulated/);
   });
-  it("while nothing has answered, and when both calls fail, the modal says MOCK", async () => {
+  it("no modal while /api/info has not answered, and none when it fails: the mode is not known, so neither word is shown", async () => {
     override.info = () => new Promise(() => {});
     override.scenarios = () => new Promise(() => {});
     const { unmount } = render(<App />);
-    expect(screen.getByTestId("mode-modal")).toHaveTextContent(MODE_LINES.mock);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
     unmount();
     override.info = async () => ({ ok: false, status: 500, json: async () => ({}) });
     override.scenarios = async () => ({ ok: false, status: 500, json: async () => ({}) });
     render(<App />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the lab");
-    expect(screen.getByTestId("mode-modal")).toHaveTextContent(MODE_LINES.mock);
-    expect(screen.getByTestId("mode-modal")).toHaveAttribute("data-mode", "mock");
+    await new Promise((r) => setTimeout(r, 100));
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
   });
-  it("Real: MOCK until /api/info answers, then REAL with the line that says only the Real tab's token is live", async () => {
+  it("Real: no modal until /api/info answers (no MOCK flash), then REAL with the line that names the live token mint and the 3LO sign-in", async () => {
     let release;
     const held = new Promise((r) => { release = r; });
     override.info = () => held;
     render(<App />);
-    expect(await screen.findByTestId("mode-modal")).toHaveAttribute("data-mode", "mock");
+    await screen.findByTestId("verdict");
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
     release({ ok: true, status: 200, json: async () => ({ source: "real", realAvailable: true, realReason: "" }) });
     await waitFor(() => expect(screen.getByTestId("mode-modal")).toHaveAttribute("data-mode", "real"));
     const modal = screen.getByTestId("mode-modal");
     expect(modal).toHaveTextContent(/^REAL/);
-    expect(modal).toHaveTextContent(/live PingOne token through AWS AgentCore Identity/);
+    expect(modal.textContent).toContain(MODE_LINES.real);
+    expect(modal).toHaveTextContent(/live calls to AWS AgentCore Identity and PingOne/);
+    expect(modal).toHaveTextContent(/3LO sign-in/);
     expect(modal).toHaveTextContent(/real and short-lived/);
     expect(modal).toHaveTextContent(/still the mock model/);
   });
@@ -464,6 +482,7 @@ describe("release tabs: banner, mode and presenter", () => {
   it("the release banner stays in presenter mode, with the matching talk track and the why-it-matters line", async () => {
     await ready();
     await openTab("On-behalf-of"); await screen.findByTestId("obo-tab");
+    await dismiss();
     await userEvent.keyboard("p");
     expect(await screen.findByTestId("presenter-say")).toHaveTextContent("Swap the token.");
     expect(screen.getByTestId("presenter-say")).toHaveTextContent("slide 48");
