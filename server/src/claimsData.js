@@ -11,7 +11,7 @@ import { whyTalk, NO_LIVE } from './releaseClaims.js';
 export const BANNER = 'SIMULATED, MOCK mode: a mock PingOne token and mock AgentCore checks. Nothing here calls a real gateway, identity provider, AWS account or tenant.';
 
 export const TITLE = 'M2M gate: the agent\'s own token from PingOne';
-export const INTRO = 'The agent on AgentCore Runtime asks AgentCore Identity for a PingOne token with oauth2_flow=M2M (client_credentials). No human, no browser. The downstream rule requires client_id and act.sub to equal the registered agent. Run five tokens and see exactly which claim decided.';
+export const INTRO = 'The {{castBrand}} agent on AgentCore Runtime asks AgentCore Identity for a PingOne token with oauth2_flow=M2M (client_credentials). No human, no browser. The downstream rule requires client_id and act.sub to equal the registered agent. Run five tokens and see exactly which claim decided.';
 
 // status: measured = seen on the verified build; inferred = our reading; UNVERIFIED = not confirmed by any Ping source.
 export const FACTS = [
