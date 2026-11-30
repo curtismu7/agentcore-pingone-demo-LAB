@@ -1,4 +1,4 @@
-// ErrorBoundary: a tab that cannot be drawn must never blank the page — the header, banner and tab strip stay and
+// ErrorBoundary: a tab that cannot be drawn must never blank the page — the header, mode modal and tab strip stay and
 // this says so. Clears when `resetKey` changes or the visitor presses Try again. Family shared service
 // (owner, 2026-11-13): vendor it, never edit a lab's copy.
 import { Component } from "react";
