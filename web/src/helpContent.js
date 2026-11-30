@@ -12,7 +12,7 @@ export const HELP_SECTIONS = [
     heading: "How to use the page",
     body: [
       "The nav tabs are: \"M2M gate\", \"USER_FEDERATION (3LO)\", \"On-behalf-of\", \"Real\", \"Diagram\", \"Talk track\". Each tab shows a scenario list; pick one and press its Run control to see the checks pass or fail and why.",
-      "In the header: the Mock/Real mode toggle, the vertical picker (e.g. retail), the theme and font-size menus, \"Presenter (P)\" (the P key also toggles it), the talk-track button, Reset, and Help.",
+      "In the header: the Mock/Real mode toggle, the vertical picker (e.g. airlines), the theme and font-size menus, \"Presenter (P)\" (the P key also toggles it), the talk-track button, Reset, and Help.",
       "The page opens on a MOCK or REAL modal that names the current mode (once per mode per browser session; the Mock/Real switch and the header badge keep showing it). On the On-behalf-of tab a release banner appears on top of the page."
     ]
   },
