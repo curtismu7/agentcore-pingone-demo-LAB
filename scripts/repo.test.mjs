@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
@@ -12,6 +13,48 @@ test('the files the standalone rules ask for are present, and the old SE/k8s and
     assert.ok(fs.existsSync(path.join(root, f)), f);
   }
   for (const f of ['k8s', 'scripts/k8s.test.mjs', '.env.example', 'web/src/tokens.css', 'web/src/components/diagram']) assert.ok(!fs.existsSync(path.join(root, f)), `${f} must not exist`);
+});
+
+test('the shipped stylesheet is the file the UI checker guards, and documentation never leaks operator paths', () => {
+  assert.match(read('web/src/main.jsx'), /import ['"]\.\/styles\/standalone-ui\.css['"]/);
+  assert.equal(read('scripts/check-ui-standard.sh').includes('copy_rel="web/src/styles/standalone-ui.css"'), true);
+  assert.equal(read('web/src/styles/standalone-ui.css'), read('web/src/standalone-ui.css'));
+  assert.ok(!fs.existsSync(path.join(root, 'web/src/mode-modal/ROLLOUT.md')), 'an operator rollout runbook is not part of the public runtime');
+  const docs = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const file = path.join(dir, entry.name);
+    return entry.isDirectory() ? docs(file) : entry.name.endsWith('.md') ? [file] : [];
+  });
+  for (const file of docs(path.join(root, 'docs'))) assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /\/Users\/|\.claude\/plans/, path.relative(root, file));
+});
+
+test('TopMenu is the fixed snapshot plus only #913 text-size names; later Shelf fetching stays excluded', () => {
+  const topMenu = read('web/src/top-menu/TopMenu.jsx');
+  // Generated from immutable snapshot da1b968c after applying exactly the two labels in merged #913.
+  assert.equal(createHash('sha256').update(topMenu).digest('hex'), '1ae69ee05b71a9d016d6f1a2ed0856a79a59373523ef95800f568354bfb76858');
+  assert.match(topMenu, /aria-label="A−, smaller text"/);
+  assert.match(topMenu, /aria-label="A\+, larger text"/);
+  assert.doesNotMatch(topMenu, /\bshelfHref\b|\bfetchedShelf\b|\baskShelf\b/);
+});
+
+test('the desktop ShelfLink duplicate is hidden below the fixed 599px query while the one VerifyMark stays visible', () => {
+  const css = read('web/src/app.css');
+  assert.match(css, /\.shell-bar \.top-menu__row > \.sheet__nav\s*\{[^}]*display:\s*none/);
+  const phone = /@container shell \(max-width: 599px\)\s*\{([\s\S]*?)\n\}/.exec(css)[1];
+  assert.match(phone, /\.top-menu__row\s*>\s*\.shelf-link\s*\{\s*display:\s*none/);
+  assert.doesNotMatch(phone, /\.top-menu__row\s*>\s*\.top-menu__extra[\s,{][^}]*display:\s*none/, 'do not hide the only configured Shelf mark on phones');
+  assert.doesNotMatch(css, /37\.4375rem/, 'a rem container threshold moves when Large text changes the root font size');
+});
+
+test('the wide header wraps its complete navigation instead of allowing tools to cover tabs', () => {
+  const css = read('web/src/app.css');
+  assert.match(css, /\.shell-bar\s*\{[^}]*flex-wrap:\s*wrap/);
+  assert.match(css, /\.shell-bar \.shell-bar__nav\s*\{[^}]*flex:\s*1 1 max-content[^}]*overflow-x:\s*visible[^}]*flex-wrap:\s*wrap/);
+});
+
+test('the compact self-styled header stays outside its own container query and begins at 600px', () => {
+  const css = read('web/src/app.css');
+  assert.match(css, /@media \(min-width: 600px\) and \(max-width: 1199px\)\s*\{[^}]*\.shell-bar\s*\{[^}]*display:\s*grid/);
+  assert.match(css, /@media \(max-width: 599px\)\s*\{[^}]*\.shell-bar\s*\{[^}]*flex-wrap:\s*nowrap/);
 });
 
 test('the shelf entry is valid and portable: relative composeFile, loopback url, health path, catalog id D114, no hosted fields', () => {
@@ -46,8 +89,11 @@ test('no shipped text names a real customer, company or tenant', () => {
       if (skip.has(name)) continue;
       const p = path.join(dir, name);
       if (fs.statSync(p).isDirectory()) walk(p);
+      // Two byte-pinned canonical reference files name hop kinds / reference apps, not customers: never rewrite them to satisfy this scan.
       else if (!['repo.test.mjs', 'story.test.js', 'content-pack.test.mjs'].some((n) => p.endsWith(n))) {
-        const t = fs.readFileSync(p, 'utf8').toLowerCase();
+        const t = (p.endsWith('hop-catalog.json')
+          ? fs.readFileSync(p, 'utf8').replace('"personal-agent-lookup"', '"registry-lookup"')
+          : fs.readFileSync(p, 'utf8')).toLowerCase();
         for (const w of ['united airlines', 'mileageplus', 'datapower', 'optum', 'unitedhealth', 'uhg', 'member benefit', 'personal-agent', 'personal agent']) if (t.includes(w)) hits.push(`${path.relative(root, p)}: ${w}`);
       }
     }

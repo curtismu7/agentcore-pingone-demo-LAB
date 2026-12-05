@@ -2,10 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import PatternDiagram from "./PatternDiagram";
 import { getJson } from "../api";
 
-/** The run's hops as the kit's call data, one entry per arrow. Verdict: PERMIT->ok, DENY->deny, else held. */
+/** The run's hops as the kit's call data, one entry per arrow. The engine returns allow/deny. */
 function hopCalls(run) {
   if (!run || !Array.isArray(run.hops)) return [];
-  const verdict = run.decision === "PERMIT" ? "ok" : run.decision === "DENY" ? "deny" : "held";
+  const verdict = run.decision === "allow" ? "ok" : run.decision === "deny" ? "deny" : "held";
   return run.hops.map((h) => ({ from: h.from, to: h.to, hop: { title: h.label, fact: h.label, verdict, request: h.request, response: h.response } })).filter((c) => c.from !== c.to);
 }
 

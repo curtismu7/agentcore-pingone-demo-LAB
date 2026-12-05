@@ -16,6 +16,7 @@ import { ClaimsInputError, evaluateClaims } from './claims.js';
 import { ThreeLoInputError, evaluateThreeLoScenario } from './threeLo.js';
 import { buildThreeLoStory } from './threeLoStory.js';
 import { buildHops, newTrace } from './trace.js';
+import { evidenceHopsOf } from './evidenceHops.js';
 import { createWorkspaces, workspaceFrom } from './workspaces.js';
 import { createReleaseRouter } from './releaseRoutes.js';
 import { maskDeep, maskTypedDeep } from './mask.js';
@@ -80,10 +81,13 @@ export function createApp({ health = createHealth(), configFile = CONFIG, worksp
       workspaces.record(ws, run);
       const trace = newTrace(req.headers.traceparent);
       const hops = buildHops({ trace, cast: story.cast, decision: result.decision, reasonCodes: result.checks.map((c) => c.reason), scenario: run.scenario });
+      const reasonCodes = result.checks.map((c) => c.reason);
+      // These three existing trace hops are the lab's Mock engine even during a separately configured Real tab run.
+      const evidenceHops = evidenceHopsOf(hops, { decision: result.decision, reasons: reasonCodes, mode: 'mock' });
       res.set('traceparent', hops[0].traceparent);
       // A custom token and rule are the visitor's own text: what the answer quotes back (claim names and values, the checks) is masked if credential-shaped.
       const typed = scenario ? { checks: result.checks, flat: result.flat } : maskTypedDeep({ checks: result.checks, flat: result.flat });
-      return res.json({ ...result, ...typed, scenario: run.scenario, expected: scenario ? scenario.expected : null, workspace: ws, traceId: trace.traceId, hops });
+      return res.json({ ...result, ...typed, scenario: run.scenario, expected: scenario ? scenario.expected : null, workspace: ws, traceId: trace.traceId, hops, evidenceHops });
     } catch (e) {
       if (e instanceof ClaimsInputError) return res.status(400).json({ error: e.code, detail: e.message });
       throw e;

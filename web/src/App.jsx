@@ -6,12 +6,14 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import DiagramTab from "./components/DiagramTab";
 import TalkTrack from "./components/TalkTrack";
 import RealRun from "./components/RealRun";
+import AgentRunTab from "./AgentRunTab";
 import { getJson, resetWorkspace, requestModeSwitch } from "./api";
 import { NO_LIVE, RELEASE_BANNER } from "./releaseText";
 import ModeModal from "./mode-modal/ModeModal.jsx";
 import ShelfLink from "./components/ShelfLink.jsx";
 import VerifyMark from "./components/VerifyMark.jsx";
 import TopMenu, { applyFontSize } from "./top-menu/TopMenu.jsx";
+import ReleaseNotes from "./top-menu/ReleaseNotes.jsx";
 import TalkTrackDialog from "./talk-track/TalkTrackDialog.jsx";
 import HelpDialog from "./help-dialog/HelpDialog.jsx";
 import { HELP_SECTIONS } from "./helpContent";
@@ -30,6 +32,7 @@ function initialTheme() {
 }
 
 export const TABS = [
+  { id: "agent", label: "Agent run" },
   { id: "gate", label: "M2M gate" },
   { id: "three-lo", label: "USER_FEDERATION (3LO)" },
   { id: "obo", label: "On-behalf-of" },
@@ -48,15 +51,21 @@ export const MODE_LINES = {
 
 const hashParts = () => {
   const h = window.location.hash.replace("#", "");
-  const m = /^scenario-([a-z0-9-]{1,40})$/.exec(h);
-  if (m) return { tab: "gate", scenario: m[1] };
-  return { tab: TABS.some((t) => t.id === h) ? h : "gate", scenario: null };
+  const m = /^scenario-([a-z0-9-]+)$/.exec(h);
+  // A malformed or unknown scenario link still opens the M2M gate's safe first case, as before the Agent tab was added.
+  if (h.startsWith("scenario-")) return { tab: "gate", scenario: m ? m[1] : null };
+  return { tab: TABS.some((t) => t.id === h) ? h : "agent", scenario: null };
 };
 
 export default function App() {
-  const [vertical, setVertical] = useState("airlines");
+  const [vertical, setVerticalState] = useState("airlines");
+  const setVertical = useCallback((next) => {
+    setLastRun(null); // a previous pack's run must not appear on a new pack's Diagram
+    setVerticalState(next);
+  }, []);
   const [talkOpen, setTalkOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
   const talkSteps = (() => {
     const steps = []; let n = 0;
     for (const line of talkMd.split("\n")) {
@@ -70,7 +79,7 @@ export default function App() {
   const [error, setError] = useState(null);
   const [tab, setTab] = useState(hashParts().tab);
   const [requested, setRequested] = useState(hashParts().scenario);
-  const [lastRun, setLastRun] = useState(null); // the gate tab's last run; the diagram tab shows its hops in the expanded boxes
+  const [lastRun, setLastRun] = useState(null); // Agent run / M2M gate's shared last run, shown in the expanded diagram boxes
   const [presenter, setPresenter] = useState(false);
   const [resetSignal, setResetSignal] = useState(0);
   const [resetMsg, setResetMsg] = useState("");
@@ -100,6 +109,47 @@ export default function App() {
   }, []);
   const select = (id) => { setTab(id); setRequested(null); try { window.history.replaceState(null, "", `#${id}`); } catch { /* ignore */ } };
   const pickScenario = (sid) => { try { window.history.replaceState(null, "", `#scenario-${sid}`); } catch { /* ignore */ } };
+  const headerRef = useRef(null);
+  const notesOpener = useRef(null);
+  const phoneNotesOpener = useRef(null);
+  const menuButton = () => headerRef.current?.querySelector('[data-testid="menu-button"]');
+  // Canonical TopMenu owns the phone sheet; this lab adapter restores keyboard focus without changing its pinned bytes.
+  useEffect(() => {
+    const on = (e) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      const menu = menuButton();
+      // A rotated/resized desktop header can retain a stale phone sheet, but its hidden Menu cannot own keys.
+      if (menu?.getAttribute("aria-expanded") !== "true" || !menu.getClientRects().length) return;
+      const dialogs = [...document.querySelectorAll('dialog[open], [role="dialog"], [aria-modal="true"]')];
+      if (dialogs.length) {
+        // Talk-track is intentionally non-modal and normally closes only from its own focus. If Menu reopened a
+        // sheet underneath it, close that panel instead of trapping the top dialog behind the lower sheet.
+        const talk = dialogs.length === 1 && talkOpen && dialogs[0].dataset.testid === "talk-track-dialog" ? dialogs[0] : null;
+        if (talk && !talk.contains(e.target)) {
+          e.preventDefault();
+          e.stopPropagation();
+          setTalkOpen(false);
+        }
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation(); // App's Escape below is Present-only; it must not undo a phone-sheet Present action.
+      menu.click();
+      menu.focus({ preventScroll: true });
+    };
+    document.addEventListener("keydown", on, true);
+    return () => document.removeEventListener("keydown", on, true);
+  }, [talkOpen]);
+  const focusMenuAfterTool = (event) => {
+    const control = event.target.closest(".sheet__tools button, .sheet__tools a[href]");
+    if (!control) return;
+    // Canonical FloatingDialog reads the opener during its render, after this capture handler.
+    // TopMenu closes the version sheet before invoking onVersion; carry its explicit origin through that synchronous action.
+    if (info?.version && control.matches(".sheet__tools button") && control.textContent === info.version) phoneNotesOpener.current = menuButton();
+    // Before React removes the sheet or a shared dialog records its opener, focus a stable control.
+    // The dialog can then take focus normally and return it here on close; Reset needs no timer or effect.
+    menuButton()?.focus({ preventScroll: true });
+  };
 
   useEffect(() => {
     const on = (e) => {
@@ -123,21 +173,41 @@ export default function App() {
 
   const reset = useCallback(async () => {
     const ok = await resetWorkspace().catch(() => false);
+    setLastRun(null);
     setResetSignal((n) => n + 1);
     setResetMsg(ok ? "Reset: your workspace's evaluations are cleared, the modelled gateway is back as it was, and the diagram boxes are back in place." : "Reset failed on the server; the view was reset.");
   }, []);
 
+  const openNotes = () => {
+    const fromPhone = phoneNotesOpener.current;
+    phoneNotesOpener.current = null;
+    notesOpener.current = fromPhone || document.activeElement;
+    setNotesOpen(true);
+  };
+  const closeNotes = useCallback(() => {
+    setNotesOpen(false);
+    // TopMenu's integration point lets App restore the visible trigger on desktop or Menu after a phone tool closes.
+    if (notesOpener.current?.isConnected) notesOpener.current.focus({ preventScroll: true });
+  }, []);
+
+  const closeMenuOnTab = (event) => {
+    const link = event.target.closest(".sheet__nav a");
+    if (!link || !event.currentTarget.contains(link)) return;
+    const menu = event.currentTarget.querySelector('[data-testid="menu-button"]');
+    if (menu?.getAttribute("aria-expanded") === "true") {
+      menu.click();
+      menu.focus({ preventScroll: true }); // the chosen link has been removed; return focus to a stable control
+    }
+  };
+
   return (
     <div className={`app${presenter ? " app--presenter" : ""}`}>
-      <header className="shell-bar">
+      <header ref={headerRef} className="shell-bar" onClickCapture={focusMenuAfterTool} onClick={closeMenuOnTab}>
         <span className="shell-brand">
           <span className="shell-logo" aria-hidden="true">AC</span>
           <h1>AgentCore PingOne LAB</h1>
-          {info?.source === "real"
-            ? <span className="shell-badge shell-badge--real" data-testid="mode-badge">Real</span>
-            : <span className="shell-badge" data-testid="mode-badge">Mock</span>}
         </span>
-        <nav className="shell-nav" aria-label="Lab sections">
+        <nav className="shell-nav shell-bar__nav" aria-label="Lab sections">
           {TABS.map((t) => (
             <a key={t.id} href={`#${t.id}`} aria-current={tab === t.id ? "page" : undefined}
               onClick={(e) => { e.preventDefault(); select(t.id); }}>{t.label}</a>
@@ -152,16 +222,30 @@ export default function App() {
           talkTrack={{ active: talkOpen, onToggle: () => setTalkOpen((v) => !v) }}
           help={{ onClick: () => setHelpOpen(true), title: "What this lab is, and what is simulated" }}
           version={info?.version || null}
+          onVersion={info?.version ? openNotes : undefined}
           onReset={reset}
+          extra={<VerifyMark id="agentcore-pingone-demo-lab" />}
         >
+          <nav className="sheet__nav" aria-label="Lab sections">
+            {TABS.map((t) => (
+              <a key={t.id} href={`#${t.id}`} aria-current={tab === t.id ? "page" : undefined}
+                onClick={(e) => { e.preventDefault(); select(t.id); }}>{t.label}</a>
+            ))}
+            <label className="sheet__vertical">Industry
+              <select aria-label="Industry" data-testid="sheet-vertical-select" value={vertical} onChange={(event) => setVertical(event.target.value)}>
+                {(story?.verticals || ["airlines"]).map((id) => <option key={id} value={id}>{id}</option>)}
+              </select>
+            </label>
+            {/* The persistent extra badge stays visible beside Menu; do not duplicate its fetch in the sheet. */}
+          </nav>
           <ShelfLink />
-          <VerifyMark id="agentcore-pingone-demo-lab" />
         </TopMenu>
       </header>
+      <div className="accent-rule" aria-hidden="true" />
       <main className="page">
         {error && <p className="app-error" role="alert">Could not load the lab ({error}). Is the server running?</p>}
         <p className="sr-only" role="status" aria-live="polite">{resetMsg}</p>
-        {!presenter && story && <p className="intro page-intro">{story.intro}</p>}
+        {!presenter && story && (tab === "agent" || tab === "gate") && <p className="intro page-intro">{story.intro}</p>}
         <div id={`panel-${tab}`} className="page-panel" data-testid="panel">
           {RELEASE_TABS.includes(tab) && <p className="banner banner--release" role="note" data-testid="release-banner">{RELEASE_BANNER}</p>}
           <ErrorBoundary resetKey={`${tab}|${vertical}`}>
@@ -169,10 +253,11 @@ export default function App() {
             <>
               {presenter && tab !== "talk" && (
                 <aside className="presenter-say" data-testid="presenter-say" aria-label="Talk track">
-                  {story.talkTrack.filter((t) => (tab === "gate" ? ["say-first", "m2m", "trap", "unverified"] : tab === "three-lo" ? ["three-lo", "three-lo-vs-m2m", "unverified"] : tab === "obo" ? ["obo", "why-obo"] : tab === "real" ? ["say-first", "real-m2m", "real-3lo", "real-contrast"] : ["m2m"]).includes(t.id)).map((t) => <p key={t.id}><strong>{t.title}.</strong> {t.say}</p>)}
+                  {story.talkTrack.filter((t) => (tab === "agent" || tab === "gate" ? ["say-first", "m2m", "trap", "unverified"] : tab === "three-lo" ? ["three-lo", "three-lo-vs-m2m", "unverified"] : tab === "obo" ? ["obo", "why-obo"] : tab === "real" ? ["say-first", "real-m2m", "real-3lo", "real-contrast"] : ["m2m"]).includes(t.id)).map((t) => <p key={t.id}><strong>{t.title}.</strong> {t.say}</p>)}
                 </aside>
               )}
-              {tab === "gate" && <ClaimGate key={vertical} story={story} resetSignal={resetSignal} requestedId={requested} onSelect={pickScenario} onRun={setLastRun} />}
+              {tab === "agent" && <AgentRunTab key={vertical} story={story} vertical={vertical} resetSignal={resetSignal} onRun={setLastRun} />}
+              {tab === "gate" && <ClaimGate key={vertical} story={story} vertical={vertical} resetSignal={resetSignal} requestedId={requested} onSelect={pickScenario} onRun={setLastRun} />}
               {tab === "three-lo" && <ThreeLo key={vertical} vertical={vertical} resetSignal={resetSignal} />}
               {tab === "obo" && <OnBehalfOf key={vertical} vertical={vertical} resetSignal={resetSignal} />}
               {tab === "real" && <RealRun info={info} />}
@@ -184,6 +269,7 @@ export default function App() {
         </div>
       <TalkTrackDialog isOpen={talkOpen} onClose={() => setTalkOpen(false)} talk={talkSteps} />
       <HelpDialog isOpen={helpOpen} onClose={() => setHelpOpen(false)} sections={HELP_SECTIONS} docsUrl="https://github.com/curtismu7/agentcore-pingone-demo-LAB#readme" />
+      {notesOpen && <ReleaseNotes version={info?.version || ""} onClose={closeNotes} />}
 
       </main>
       <ModeModal mode={info ? (info.source === "real" ? "real" : "mock") : null} lines={MODE_LINES} storageKey="apd-mode" />

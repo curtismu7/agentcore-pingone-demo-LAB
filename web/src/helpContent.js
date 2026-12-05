@@ -11,9 +11,9 @@ export const HELP_SECTIONS = [
   {
     heading: "How to use the page",
     body: [
-      "The nav tabs are: \"M2M gate\", \"USER_FEDERATION (3LO)\", \"On-behalf-of\", \"Real\", \"Diagram\", \"Talk track\". Each tab shows a scenario list; pick one and press its Run control to see the checks pass or fail and why.",
-      "In the header: the Mock/Real mode toggle, the vertical picker (e.g. airlines), the theme and font-size menus, \"Presenter (P)\" (the P key also toggles it), the talk-track button, Reset, and Help.",
-      "The page opens on a MOCK or REAL modal that names the current mode (once per mode per browser session; the Mock/Real switch and the header badge keep showing it). On the On-behalf-of tab a release banner appears on top of the page."
+      "The nav tabs are: \"Agent run\", \"M2M gate\", \"USER_FEDERATION (3LO)\", \"On-behalf-of\", \"Real\", \"Diagram\", \"Talk track\". The legacy scenario tabs run their listed cases directly. Agent run is the default chat interface: pick a prompt or type its equivalent listed title or scenario ID to drive only the five existing M2M cases. Its answer and evidence come from the engine, and unknown text sends no request. Its three recorded hops are in-process mock steps, not proof of live validation; 3LO and OBO remain in their own tabs with no invented chat hops.",
+      "In the shell header: Mock/Real, industry, Present (P), Talk-track dialog, Shelf, View (theme and text size), Info (version), Help, Reset and the shelf verification mark. At phone width Menu contains the sections, industry picker and tools. The Talk-track page, floating Talk-track dialog, and Present inline script are separate views of the lab's script.",
+      "The page opens on a MOCK or REAL modal that names the current mode (once per mode per browser session; the Mock/Real switch keeps showing it). On the On-behalf-of tab a release banner appears on top of the page."
     ]
   },
   {

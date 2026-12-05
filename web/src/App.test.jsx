@@ -2,9 +2,12 @@ import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { visible } from "./safeText";
 import userEvent from "@testing-library/user-event";
-import App, { MODE_LINES } from "./App";
+import App, { MODE_LINES, TABS } from "./App";
 import { labelOffsets } from "./components/PatternDiagram";
 import { setJsonView } from "./components/JsonPane.jsx";
+import { saveRun } from "./agent-run/runFile.js";
+
+vi.mock("./agent-run/runFile.js", async () => ({ ...await vi.importActual("./agent-run/runFile.js"), saveRun: vi.fn() }));
 
 const TOKEN = (claims) => ({ header: { alg: "RS256" }, claims, signature: "<MOCK-SIGNATURE: not a real signature>" });
 const SCEN = [
@@ -12,11 +15,11 @@ const SCEN = [
   { id: "act-text", title: 'Denied: act emitted as the text "{}"', expected: "deny", lesson: "The trap.", token: TOKEN({ client_id: "a", act: "{}" }) },
 ];
 const STORY = {
-  title: "t", intro: "intro text", banner: "SIMULATED, MOCK mode: a mock token", tokenLabel: "MOCK-ISSUED teaching token", verticals: ["airlines", "retail", "health"],
+  title: "t", intro: "intro text", banner: "SIMULATED, MOCK mode: a mock token", tokenLabel: "MOCK-ISSUED teaching token", verticals: ["airlines", "retail", "health", "finance"],
   rule: { name: "Registered agent only (mock)", appliesTo: "Agent API", note: "n", requiredClaims: [{ path: "client_id", equals: "a" }, { path: "act.sub", equals: "a" }] },
-  scenarios: SCEN, cast: { castAgentId: "a" },
+  scenarios: SCEN, cast: { castAgentId: "a", castBrand: "AirGuard Airlines" },
   facts: [{ id: "m2m-shape", status: "measured", text: "M2M returns the accessToken directly.", source: "skill" }, { id: "x", status: "inferred", text: "The rule is ours.", source: "this lab" }],
-  talkTrack: [{ id: "say-first", title: "Say first", say: "Everything is simulated." }, { id: "m2m", title: "M2M", say: "Walk the five scenarios." }, { id: "three-lo", title: "USER_FEDERATION", say: "Four shapes decide it." }, { id: "three-lo-vs-m2m", title: "When to pick which", say: "M2M for itself, 3LO for a human." }, { id: "obo", title: "On-behalf-of", say: "Ping release claim, UNVERIFIED on our tenant. Swap the token." }, { id: "why-obo", title: "Why it matters: OBO (Ping claims)", say: "Per Ping's deck, slide 48." }, { id: "unverified", title: "What we do not claim", say: "The step order is our model." }],
+  talkTrack: [{ id: "say-first", title: "Say first", say: "Everything is simulated." }, { id: "m2m", title: "M2M", say: "Walk the five scenarios." }, { id: "trap", title: "The text Object trap", say: "Fix the token mapping." }, { id: "three-lo", title: "USER_FEDERATION", say: "Four shapes decide it." }, { id: "three-lo-vs-m2m", title: "When to pick which", say: "M2M for itself, 3LO for a human." }, { id: "obo", title: "On-behalf-of", say: "Ping release claim, UNVERIFIED on our tenant. Swap the token." }, { id: "why-obo", title: "Why it matters: OBO (Ping claims)", say: "Per Ping's deck, slide 48." }, { id: "unverified", title: "What we do not claim", say: "The step order is our model." }],
 };
 const LO_STORY = {
   title: "USER_FEDERATION title", intro: "3LO intro.", simulated: true,
@@ -49,8 +52,8 @@ const loRun = (id) => {
 };
 const DIAGRAM = {
   title: "M2M gate", intro: "diagram intro",
-  nodes: [{ id: "agent", label: "Agent (AgentCore Runtime)", kind: "aws", x: 0, y: 0 }, { id: "api", label: "Downstream API", kind: "resource", x: 300, y: 0 }],
-  steps: [{ from: "agent", to: "api", label: "Bearer token", say: "The agent presents the token." }, { from: "api", to: "agent", label: "Decision", say: "The API answers." }],
+  nodes: [{ id: "agent", label: "Agent (AgentCore Runtime)", kind: "aws", x: 0, y: 0 }, { id: "app", label: "Downstream API", kind: "resource", x: 300, y: 0 }],
+  steps: [{ from: "agent", to: "app", label: "Bearer token", say: "The agent presents the token." }, { from: "app", to: "agent", label: "Decision", say: "The API answers." }],
 };
 const hop = (n) => ({ n, from: "agent", to: "app", label: `hop ${n}`, traceparent: `00-${"a".repeat(32)}-${String(n).repeat(16)}-01`, request: `traceparent: 00-${"a".repeat(32)}-${String(n).repeat(16)}-01`, response: "HTTP/1.1 200 OK" });
 
@@ -87,6 +90,7 @@ function mockFetch() {
   globalThis.fetch = vi.fn(async (url, opts = {}) => {
     calls.push({ url, opts });
     if (url.startsWith("/api/scenarios")) return override.scenarios ? override.scenarios() : json(STORY);
+    if (url === "/api/shelf") return override.shelf ? override.shelf() : json({});
     if (url === "/api/info") return override.info ? override.info() : json({ source: "mock", realAvailable: false, realReason: "Real mode is not available in this build: it needs a live AgentCore Runtime, a PingOne worker app and a person access token, all owner-configured. This lab ships the Mock engine; the shape it models is what a Real run would follow.", liveRefusal: "Mock only: this app has no Live engine (it refuses APD_MODE=live). Nothing here calls a gateway.", simulated: true });
     if (url === "/api/mode") { const b = JSON.parse(opts.body); if (b.source === "real") return json({ error: "conflict", message: "Real mode is not available in this build: it needs a live AgentCore Runtime, a PingOne worker app and a person access token, all owner-configured. This lab ships the Mock engine; the shape it models is what a Real run would follow." }, 409); return json({ source: b.source, realAvailable: false, realReason: "Real mode is not available in this build: it needs a live AgentCore Runtime, a PingOne worker app and a person access token, all owner-configured. This lab ships the Mock engine; the shape it models is what a Real run would follow.", simulated: true }); }
     if (url.startsWith("/api/three-lo") && !url.endsWith("/evaluate")) return override.lo ? override.lo(url, opts) : json(LO_STORY);
@@ -94,12 +98,20 @@ function mockFetch() {
     if (url.startsWith("/api/diagram")) return json(DIAGRAM);
     if (url.startsWith("/api/obo")) { if (override.obo) return override.obo(url, opts); return url === "/api/obo/evaluate" ? json(oboRun(JSON.parse(opts.body).scenario, JSON.parse(opts.body))) : json(OBO_STORY); }
     if (url === "/api/reset") return json({ reset: "ok" });
-    if (url === "/api/evaluate") {
+    if (url.startsWith("/api/evaluate")) {
+      if (override.evalError) return json({ error: "too_deep", detail: "nesting deeper than 6" }, 400);
+      if (override.evalNetwork) return Promise.reject(new TypeError("fetch failed"));
+      if (override.evaluate) return override.evaluate(url, opts);
       const body = JSON.parse(opts.body);
       if (body.scenario) {
         const s = SCEN.find((x) => x.id === body.scenario);
         const trap = s.id === "act-text";
-        return json({ decision: s.expected, expected: s.expected, traceId: "a".repeat(32), hops: [hop(1), hop(2), hop(3)],
+        return json({ decision: s.expected, expected: s.expected, scenario: s.id, traceId: "a".repeat(32), hops: [hop(1), hop(2), hop(3)],
+          evidenceHops: [1, 2, 3].map((n) => ({ n, kind: n === 1 ? "gateway-check" : n === 2 ? "policy-check" : "verdict", title: hop(n).label,
+            from: n === 1 ? "agent" : n === 2 ? "gateway" : "authorize", to: n === 1 ? "gateway" : n === 2 ? "authorize" : "gateway",
+            mock: true, verdict: s.expected === "allow" ? "ok" : "deny", label: hop(n).label, request: hop(n).request, response: hop(n).response,
+            spec: { none: true, why: "The lab's own rule engine.", failure: "Do not mistake a model for a live policy." }, fact: "decision recorded",
+            decision: n === 3 ? { outcome: s.expected === "allow" ? "PERMIT" : "DENY", by: "Registered agent only (mock)", reasons: trap && n === 3 ? ["parent_not_object"] : [] } : undefined })),
           checks: [{ path: "client_id", ok: true, reason: "match", detail: "ok" }, { path: "act.sub", ok: !trap, reason: trap ? "parent_not_object" : "match", detail: trap ? "act is the string \"{}\", not an object" : "ok" }],
           flat: trap ? [{ path: "act", value: "{}" }, { path: "client_id", value: "a" }] : [{ path: "act.sub", value: "a" }, { path: "client_id", value: "a" }] });
       }
@@ -108,14 +120,215 @@ function mockFetch() {
     return json({}, 404);
   });
 }
-beforeEach(() => { override = {}; mockFetch(); window.location.hash = ""; setJsonView("form"); sessionStorage.clear(); });
+beforeEach(() => { override = {}; saveRun.mockClear(); mockFetch(); window.location.hash = ""; setJsonView("form"); sessionStorage.clear(); });
 afterEach(() => sessionStorage.clear());
 
 // The lab sections are the shell-bar's pill nav links (STANDALONE-UI-PATTERNS section 1); the current one has aria-current="page".
-const nav = () => within(screen.getByRole("navigation", { name: "Lab sections" }));
+const nav = () => within(document.querySelector(".shell-bar__nav"));
 // The mode modal owns the keyboard while it is open (presenter hotkeys do not reach the page): dismiss it before a test presses keys.
 const dismiss = async () => { fireEvent.click(await screen.findByTestId("mode-modal-ok")); await waitFor(() => expect(screen.queryByTestId("mode-modal")).toBeNull()); };
-const ready = async () => { render(<App />); await screen.findByText("Allowed: act.sub matches"); await screen.findByTestId("verdict"); };
+const ready = async () => {
+  render(<App />);
+  await screen.findByTestId("agent-run");
+  const root = within(document.querySelector(".shell-bar__nav"));
+  if (root.queryByRole("link", { name: "M2M gate" })) {
+    fireEvent.click(root.getByRole("link", { name: "M2M gate" }));
+    await screen.findByText("Allowed: act.sub matches");
+    await screen.findByTestId("verdict");
+  }
+};
+
+describe("canonical Agent run chat", () => {
+  it("opens first with a greeting, Send, prompts, four evidence views and no Run button; every legacy hash still opens", async () => {
+    render(<App />);
+    await screen.findByTestId("agent-run");
+    expect(nav().getByRole("link", { name: "Agent run" })).toHaveAttribute("aria-current", "page");
+    expect(nav().getAllByRole("link")[0]).toHaveTextContent("Agent run");
+    expect(screen.getByTestId("starters")).toHaveTextContent("AirGuard Airlines");
+    expect(screen.getByTestId("composer-input")).toBeVisible();
+    expect(screen.getByTestId("composer-send")).toHaveTextContent("Send");
+    expect(screen.queryByTestId("composer-run")).toBeNull();
+    for (const view of ["sequence", "reel", "topology", "tokens"]) expect(screen.getByTestId(`evtab-${view}`)).toBeVisible();
+    expect(screen.queryByTestId("evtab-flow")).toBeNull();
+    expect(screen.getByTestId("evidence-starter")).toBeVisible();
+    expect(["agent", "gateway", "authorize"].map((id) => screen.getByTestId(`starter-actor-${id}`))).toHaveLength(3);
+    for (const id of ["browser", "idp", "mcp"]) expect(screen.queryByTestId(`starter-actor-${id}`)).toBeNull();
+    await userEvent.click(screen.getByTestId("evtab-topology"));
+    expect(screen.getByTestId("topology-starter")).toHaveTextContent("Agent, Gateway and Authorize");
+    await userEvent.click(screen.getByTestId("evtab-tokens"));
+    expect(screen.getByTestId("tokens-starter")).toHaveTextContent("no token-issuing hop");
+    await userEvent.click(screen.getByTestId("evtab-sequence"));
+    for (const id of TABS.filter((t) => t.id !== "agent")) {
+      window.location.hash = `#${id.id}`;
+      fireEvent(window, new HashChangeEvent("hashchange"));
+      await waitFor(() => expect(nav().getByRole("link", { name: id.label })).toHaveAttribute("aria-current", "page"));
+    }
+    window.location.hash = "";
+    fireEvent(window, new HashChangeEvent("hashchange"));
+  });
+
+  it("runs a typed prompt in the visitor's words, derives its reply and evidence from the engine, and stops after three hops", async () => {
+    render(<App />);
+    await screen.findByTestId("agent-run");
+    await userEvent.type(screen.getByTestId("composer-input"), "Run allowed");
+    await userEvent.click(screen.getByTestId("composer-send"));
+    await screen.findByText("Run allowed");
+    await waitFor(() => expect(screen.getByTestId("turn-answer-text")).toHaveTextContent("Both match."));
+    expect(screen.getByTestId("agent-status")).toHaveTextContent("Done");
+    expect(screen.getByTestId("verdict-banner")).toHaveTextContent("ALLOWED");
+    expect(screen.getByTestId("turn-governance")).toHaveTextContent("Simulated check");
+    expect(calls.filter((c) => c.url.startsWith("/api/evaluate"))).toHaveLength(1);
+    expect(calls.find((c) => c.url.startsWith("/api/evaluate")).url).toBe("/api/evaluate?vertical=airlines");
+    expect(JSON.parse(calls.find((c) => c.url.startsWith("/api/evaluate")).opts.body)).toEqual({ scenario: "allowed" });
+    expect(screen.getByTestId("evidence-count")).toHaveTextContent("3 of 3 hops");
+    fireEvent.click(screen.getByTestId("evtab-reel"));
+    expect(screen.getByLabelText("Movie reel", { selector: "div" })).toBeVisible();
+    expect(document.querySelector(".reel-vertical")).toBeNull();
+    fireEvent.click(screen.getByTestId("evtab-topology"));
+    expect(document.querySelector(".reel-vertical")).not.toBeNull();
+    fireEvent.click(screen.getByTestId("evtab-tokens"));
+    expect(screen.getByTestId("tokens-empty")).toHaveTextContent("No token has been issued yet");
+  });
+
+  it("uses one handler for a Try one chip and All prompts, keeps hashes, and refuses unknown text without an engine request", async () => {
+    render(<App />);
+    await screen.findByTestId("agent-run");
+    await userEvent.click(screen.getByTestId("wtt-select"));
+    await userEvent.selectOptions(screen.getByTestId("wtt-select"), "allowed");
+    await screen.findByTestId("verdict-banner");
+    expect(calls.filter((c) => c.url.startsWith("/api/evaluate"))).toHaveLength(1);
+    const chip = screen.getAllByRole("button").find((el) => el.textContent === "Run denied: act emitted as the text \"{}\"");
+    await userEvent.click(chip);
+    await waitFor(() => expect(calls.filter((c) => c.url.startsWith("/api/evaluate"))).toHaveLength(2));
+    await waitFor(() => expect(screen.getByTestId("verdict-banner")).toHaveTextContent("REFUSED"));
+    expect(screen.getByTestId("agent-status")).toHaveTextContent("Refused");
+    expect(calls.filter((c) => c.url.startsWith("/api/evaluate"))).toHaveLength(2);
+    expect(window.location.hash).toBe("");
+    await userEvent.type(screen.getByTestId("composer-input"), "please change a real tenant");
+    await userEvent.click(screen.getByTestId("composer-send"));
+    await screen.findByText(/I can only run the listed M2M scenarios/);
+    expect(calls.filter((c) => c.url.startsWith("/api/evaluate"))).toHaveLength(2);
+    expect(screen.getByTestId("agent-status")).toHaveTextContent("Ready");
+    await userEvent.click(screen.getByTestId("save-run"));
+    expect(saveRun).toHaveBeenCalledTimes(1);
+    const saved = saveRun.mock.calls[0][0];
+    expect(saved.turns).toHaveLength(1);
+    expect(saved.turns[0].you).toBe(chip.textContent);
+    expect(saved.turns[0].text).not.toMatch(/I can only run/);
+    expect(saved.hops).toHaveLength(3);
+  });
+
+  it("a rejected fetch clears the previous evidence immediately and unlocks the composer", async () => {
+    render(<App />);
+    await screen.findByTestId("agent-run");
+    await userEvent.type(screen.getByTestId("composer-input"), "Run allowed");
+    await userEvent.click(screen.getByTestId("composer-send"));
+    await screen.findByTestId("verdict-banner");
+    expect(screen.getByTestId("evidence-count")).toHaveTextContent("3 of 3 hops");
+    override.evalNetwork = true;
+    await userEvent.clear(screen.getByTestId("composer-input"));
+    await userEvent.type(screen.getByTestId("composer-input"), "Run act-text");
+    await userEvent.click(screen.getByTestId("composer-send"));
+    expect(screen.getByTestId("evidence-count")).toHaveTextContent("nothing run yet");
+    expect(screen.queryByTestId("verdict-banner")).toBeNull();
+    await screen.findByText(/could not be reached.*fetch failed/);
+    expect(document.querySelectorAll(".dk-call")).toHaveLength(0);
+    await userEvent.click(nav().getByRole("link", { name: "Diagram" }));
+    fireEvent.click((await screen.findByText("Agent (AgentCore Runtime)")).closest(".react-flow__node"));
+    expect(document.querySelectorAll(".dk-call")).toHaveLength(0);
+    expect(screen.queryByText("DENY", { selector: ".tag" })).toBeNull();
+    await userEvent.click(nav().getByRole("link", { name: "Agent run" }));
+    expect(screen.getByTestId("agent-status")).toHaveTextContent("Ready");
+    expect(screen.queryByTestId("verdict-banner")).toBeNull();
+    expect(screen.getByTestId("composer-send")).toHaveAccessibleDescription("Type a message to send.");
+    override.evalNetwork = false;
+    await userEvent.clear(screen.getByTestId("composer-input"));
+    await userEvent.type(screen.getByTestId("composer-input"), "Run allowed");
+    expect(screen.getByTestId("composer-send")).not.toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(screen.getByTestId("composer-send"));
+    await waitFor(() => expect(screen.getAllByTestId("turn-answer-text").at(-1)).toHaveTextContent("ALLOW. Both match."));
+  });
+
+  it("drops a held engine response that arrives after Reset", async () => {
+    let release;
+    override.evaluate = async () => new Promise((resolve) => { release = resolve; });
+    render(<App />);
+    await screen.findByTestId("agent-run");
+    await userEvent.type(screen.getByTestId("composer-input"), "Run allowed");
+    await userEvent.click(screen.getByTestId("composer-send"));
+    await userEvent.click(screen.getByTestId("reset"));
+    expect(screen.getByTestId("evidence-count")).toHaveTextContent("nothing run yet");
+    release(json({ decision: "allow", expected: "allow", scenario: "allowed", hops: [hop(1), hop(2), hop(3)], evidenceHops: [1, 2, 3].map((n) => ({ n, kind: "verdict", title: `hop ${n}`, label: `hop ${n}`, from: "agent", to: "gateway", verdict: "ok", mock: true, spec: { none: true, why: "mock", failure: "mock" } })) }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.getByTestId("evidence-count")).toHaveTextContent("nothing run yet");
+    expect(screen.queryByText(/Both match\./)).toBeNull();
+    expect(screen.queryByTestId("turn-answer-text")).toBeNull();
+    expect(screen.getByTestId("agent-status")).toHaveTextContent("Ready");
+  });
+
+  it("opening Agent run preserves the M2M gate's shared Diagram run until a real Reset", async () => {
+    await ready(); // the gate has completed its initial scenario
+    await userEvent.click(nav().getByRole("link", { name: "Agent run" }));
+    await screen.findByTestId("agent-run");
+    await userEvent.click(nav().getByRole("link", { name: "Diagram" }));
+    fireEvent.click((await screen.findByText("Agent (AgentCore Runtime)")).closest(".react-flow__node"));
+    expect(document.querySelector(".react-flow").textContent).toContain("hop 1");
+    expect(document.querySelectorAll(".dk-call").length).toBeGreaterThan(0);
+  });
+
+  it("Reset clears the shared Diagram run and the act-text chat and verdict share one reply; unknown turn ids stay unique", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(1700000000000);
+    render(<App />);
+    await screen.findByTestId("agent-run");
+    await userEvent.click(screen.getByRole("button", { name: 'Run denied: act emitted as the text "{}"', exact: true }));
+    await screen.findByTestId("verdict-banner");
+    const reply = "This run used the recorded mock rule answer: the parent act claim is text, so act.sub cannot match. No live token or gateway was called.";
+    expect(screen.getByTestId("turn-answer-text")).toHaveTextContent(reply);
+    expect(screen.getByTestId("verdict-announce")).toHaveTextContent(reply);
+    await userEvent.click(nav().getByRole("link", { name: "Diagram" }));
+    fireEvent.click((await screen.findByText("Agent (AgentCore Runtime)")).closest(".react-flow__node"));
+    expect(document.querySelector(".dk-call-verdict--deny")).toHaveTextContent("deny");
+    await userEvent.click(screen.getByTestId("reset")); // Reset owns the shared run even though Agent run is unmounted
+    await userEvent.click(nav().getByRole("link", { name: "Diagram" }));
+    fireEvent.click((await screen.findByText("Agent (AgentCore Runtime)")).closest(".react-flow__node"));
+    expect(document.querySelectorAll(".dk-call")).toHaveLength(0);
+    await userEvent.click(nav().getByRole("link", { name: "Agent run" }));
+    for (const text of ["first unknown", "second unknown"]) {
+      await userEvent.type(screen.getByTestId("composer-input"), text);
+      await userEvent.click(screen.getByTestId("composer-send"));
+    }
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    await userEvent.type(screen.getByTestId("composer-input"), "third unknown");
+    await userEvent.click(screen.getByTestId("composer-send"));
+    expect(consoleError.mock.calls.flat().join(" ")).not.toMatch(/same key|unique.*key|duplicate.*key/i);
+    consoleError.mockRestore();
+  });
+
+  it("an API refusal and a network failure clear the shared Diagram run and leave the next prompt usable", async () => {
+    render(<App />);
+    await screen.findByTestId("agent-run");
+    await userEvent.type(screen.getByTestId("composer-input"), "Run allowed");
+    await userEvent.click(screen.getByTestId("composer-send"));
+    await screen.findByTestId("verdict-banner");
+    override.evalError = true;
+    await userEvent.clear(screen.getByTestId("composer-input"));
+    await userEvent.type(screen.getByTestId("composer-input"), "Run act-text");
+    await userEvent.click(screen.getByTestId("composer-send"));
+    await screen.findByText(/The mock engine returned HTTP 400/);
+    expect(screen.queryByText("DENY", { selector: ".tag" })).toBeNull();
+    expect(screen.queryByTestId("verdict-banner")).toBeNull();
+    expect(screen.getByTestId("evidence-count")).toHaveTextContent("nothing run yet");
+    await userEvent.click(nav().getByRole("link", { name: "Diagram" }));
+    fireEvent.click((await screen.findByText("Agent (AgentCore Runtime)")).closest(".react-flow__node"));
+    expect(document.querySelectorAll(".dk-call")).toHaveLength(0);
+    await userEvent.click(nav().getByRole("link", { name: "Agent run" }));
+    override.evalError = false;
+    await userEvent.clear(screen.getByTestId("composer-input"));
+    await userEvent.type(screen.getByTestId("composer-input"), "Run allowed");
+    await userEvent.click(screen.getByTestId("composer-send"));
+    await waitFor(() => expect(screen.getAllByTestId("turn-answer-text").some((el) => el.textContent.includes("Both match."))).toBe(true));
+  });
+});
 
 describe("shell", () => {
   it("the airlines vertical (AirGuard Airlines) is the default: selected in the picker and asked for first", async () => {
@@ -127,8 +340,8 @@ describe("shell", () => {
     await ready();
     expect(screen.getByTestId("mode-modal")).toHaveAttribute("data-mode", "mock");
     expect(screen.getByTestId("mode-modal")).toHaveTextContent(/^MOCK.*simulated.*Nothing here calls a real gateway, identity provider, AWS account or tenant\./);
-    expect(screen.getByTestId("mode-select")).toHaveValue("mock");
-    const ev = calls.find((c) => c.url === "/api/evaluate");
+    expect(screen.getByTestId("mode-mock")).toHaveAttribute("aria-pressed", "true");
+    const ev = calls.find((c) => c.url.startsWith("/api/evaluate"));
     expect(ev.opts.headers["x-workspace"]).toMatch(/^[a-z0-9-]{1,40}$/);
   });
   it("Reset calls /api/reset", async () => {
@@ -143,26 +356,64 @@ describe("Mock | Real toggle (every page, rule 19)", () => {
     await ready();
     for (const name of ["M2M gate", "USER_FEDERATION (3LO)", "On-behalf-of", "Diagram", "Talk track"]) {
       await userEvent.click(nav().getByRole("link", { name }));
-      expect(screen.getByTestId("mode-select")).toBeVisible();
-      expect(screen.getByTestId("mode-select")).toHaveValue("mock");
-      expect(screen.getByTestId("mode-select").querySelector('option[value="real"]')).toBeDisabled();
+      expect(screen.getByTestId("mode-seg")).toBeVisible();
+      expect(screen.getByTestId("mode-mock")).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByTestId("mode-real")).toHaveAttribute("aria-disabled", "true");
     }
-    await userEvent.selectOptions(screen.getByTestId("mode-select"), "real"); // a disabled option does nothing
-    expect(screen.getByTestId("mode-select")).toHaveValue("mock");
+    await userEvent.click(screen.getByTestId("mode-real")); // the unavailable Real button does nothing
+    expect(screen.getByTestId("mode-mock")).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByTestId("mode-modal")).toHaveAttribute("data-mode", "mock");
   });
   it("pressing Mock when already on Mock makes no /api/mode request", async () => {
     await ready();
     const before = calls.filter((c) => c.url === "/api/mode").length;
-    await userEvent.selectOptions(screen.getByTestId("mode-select"), "mock");
+    await userEvent.click(screen.getByTestId("mode-mock"));
     expect(calls.filter((c) => c.url === "/api/mode").length).toBe(before);
   });
   it("switching to Mock after a Real press POSTs /api/mode with exactly {source} and reloads the data", async () => {
     override.info = async () => ({ ok: true, status: 200, json: async () => ({ source: "real", realAvailable: true, realReason: null, simulated: true }) });
     await ready();
-    await userEvent.selectOptions(screen.getByTestId("mode-select"), "mock");
+    await userEvent.click(screen.getByTestId("mode-mock"));
     await waitFor(() => expect(calls.some((c) => c.url === "/api/mode" && JSON.parse(c.opts.body).source === "mock")).toBe(true));
-    await waitFor(() => expect(calls.some((c) => c.url === "/api/evaluate" && c.url === "/api/mode" ? false : c.url === "/api/evaluate" && calls.indexOf(c) > calls.findIndex((x) => x.url === "/api/mode"))).toBe(true));
+    await waitFor(() => expect(calls.some((c) => c.url.startsWith("/api/evaluate") && calls.indexOf(c) > calls.findIndex((x) => x.url === "/api/mode"))).toBe(true));
+  });
+});
+
+describe("industry pack propagation", () => {
+  it("changing Industry clears the Diagram run, and a delayed new story cannot wipe a new Agent turn", async () => {
+    await ready(); // the first airline run completed before this pending retail story
+    let answerStory;
+    override.scenarios = () => new Promise((resolve) => { answerStory = () => resolve(json({ ...STORY, cast: { ...STORY.cast, castBrand: "Northwind Retail" } })); });
+    await userEvent.click(nav().getByRole("link", { name: "Diagram" }));
+    fireEvent.click((await screen.findByText("Agent (AgentCore Runtime)")).closest(".react-flow__node"));
+    expect(document.querySelector(".react-flow").textContent).toContain("hop 1");
+    await userEvent.selectOptions(screen.getByTestId("vertical-select"), "retail");
+    expect(document.querySelector(".react-flow").textContent).not.toContain("hop 1"); // no airline run on the retail diagram
+    await userEvent.click(nav().getByRole("link", { name: "Agent run" }));
+    await userEvent.click(screen.getByRole("button", { name: "Run allowed: act.sub matches", exact: true }));
+    await screen.findByTestId("verdict-banner");
+    answerStory(); // late retail story: the fresh retail turn must remain settled and visible
+    await waitFor(() => expect(screen.queryByText(/Ask AirGuard Airlines/)).toBeNull());
+    expect(screen.getByText(/acting for Northwind Retail/)).toBeInTheDocument();
+    expect(screen.getByTestId("turn-answer-text")).toHaveTextContent("Both match.");
+    await userEvent.click(nav().getByRole("link", { name: "Diagram" }));
+    fireEvent.click((await screen.findByText("Agent (AgentCore Runtime)")).closest(".react-flow__node"));
+    expect(document.querySelector(".react-flow").textContent).toContain("hop 1"); // the retail run stays after its story arrives
+  });
+
+  it("Agent run and M2M gate evaluate the selected retail pack, including custom tokens", async () => {
+    render(<App />);
+    await screen.findByTestId("agent-run");
+    await userEvent.selectOptions(screen.getByTestId("vertical-select"), "retail");
+    await waitFor(() => expect(calls.some((c) => c.url === "/api/scenarios?vertical=retail")).toBe(true));
+    await userEvent.click(screen.getByRole("button", { name: "Run allowed: act.sub matches", exact: true }));
+    await screen.findByTestId("verdict-banner");
+    expect(calls.some((c) => c.url === "/api/evaluate?vertical=retail")).toBe(true);
+    await userEvent.click(nav().getByRole("link", { name: "M2M gate" }));
+    await screen.findByTestId("verdict");
+    expect(calls.filter((c) => c.url === "/api/evaluate?vertical=retail").length).toBeGreaterThanOrEqual(2);
+    await userEvent.click(screen.getByRole("button", { name: "Evaluate custom" }));
+    expect(calls.filter((c) => c.url === "/api/evaluate?vertical=retail").length).toBe(3);
   });
 });
 
@@ -341,6 +592,17 @@ describe("talk track and presenter mode", () => {
     await userEvent.keyboard("{Escape}");
     expect(document.querySelector(".app--presenter")).toBeNull();
   });
+  it("presenter mode on Agent run retains the simulation, trap and unverified lines", async () => {
+    render(<App />);
+    await screen.findByTestId("agent-run");
+    await dismiss();
+    await userEvent.keyboard("p");
+    const say = await screen.findByTestId("presenter-say");
+    expect(say).toHaveTextContent("Everything is simulated.");
+    expect(say).toHaveTextContent("Walk the five scenarios.");
+    expect(say).toHaveTextContent("Fix the token mapping.");
+    expect(say).toHaveTextContent("The step order is our model.");
+  });
   it("presenter mode on the 3LO tab shows the 3LO entries", async () => {
     await ready();
     await dismiss();
@@ -407,6 +669,7 @@ describe("the mode modal: shown on every tab and in presenter mode, in every sta
     let release;
     const held = new Promise((r) => { release = r; });
     override.info = () => held;
+    window.location.hash = "#gate";
     render(<App />);
     await screen.findByTestId("verdict");
     expect(screen.queryByTestId("mode-modal")).toBeNull();
@@ -431,15 +694,14 @@ describe("links from the content pack: /#scenario-<id>", () => {
     expect(screen.getByRole("button", { name: /text "\{\}"/ })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByTestId("verdict").querySelector('[data-reason="parent_not_object"]')).not.toBeNull();
   });
-  it("an unknown or hostile id falls back to the first scenario", async () => {
-    for (const h of ["#scenario-nope", "#scenario-__proto__", "#scenario-" + "a".repeat(80)]) {
+  for (const h of ["#scenario-nope", "#scenario-__proto__", "#scenario-" + "a".repeat(80)]) {
+    it(`an unknown or hostile id falls back to the first scenario: ${h.slice(0, 35)}`, async () => {
       window.location.hash = h;
-      const { unmount } = render(<App />);
+      render(<App />);
       await waitFor(() => expect(screen.getByTestId("verdict")).toHaveTextContent("ALLOW"));
       expect(screen.getByRole("button", { name: /Allowed/ })).toHaveAttribute("aria-pressed", "true");
-      unmount();
-    }
-  });
+    });
+  }
   it("a hash change while open switches the scenario", async () => {
     await ready();
     window.location.hash = "#scenario-act-text";
@@ -452,15 +714,216 @@ describe("accessibility structure and display safety", () => {
     await ready();
     expect(screen.getAllByRole("main")).toHaveLength(1);
     expect(screen.getByRole("banner")).toHaveClass("shell-bar");
-    expect(screen.getByRole("banner").nextElementSibling).toBe(screen.getByRole("main")); // shell bar first, then main
+    expect(screen.getByRole("banner").nextElementSibling).toHaveClass("accent-rule"); // shell bar, its red rule, then main
+    expect(document.querySelector(".accent-rule").nextElementSibling).toBe(screen.getByRole("main"));
     expect(screen.getByRole("main").querySelector("[data-testid=banner]")).toBeNull(); // the simulation banner is gone (the modal replaced it)
     expect(screen.getByRole("banner")).toContainElement(screen.getByRole("heading", { level: 1 }));
     expect(screen.getByRole("banner")).toContainElement(screen.getByTestId("top-menu"));
-    expect(screen.getByRole("banner")).toContainElement(screen.getByRole("navigation", { name: "Lab sections" }));
-    expect(screen.getByTestId("mode-badge")).toHaveTextContent("Mock");
+    expect(screen.getByRole("banner")).toContainElement(document.querySelector(".shell-bar__nav"));
+    expect(screen.getByTestId("mode-mock")).toHaveAttribute("aria-pressed", "true");
     expect(nav().getAllByRole("link").filter((a) => a.getAttribute("aria-current") === "page")).toHaveLength(1);
     expect(screen.getByTestId("panel")).not.toBe(screen.getByRole("main"));
     expect(screen.getByRole("main")).toContainElement(screen.getByTestId("panel"));
+  });
+  it("closes the canonical phone sheet after a section is picked, leaving the chosen panel usable", async () => {
+    await ready();
+    await userEvent.click(screen.getByTestId("menu-button"));
+    const sheet = await screen.findByTestId("menu-sheet");
+    await userEvent.click(within(sheet).getByRole("link", { name: "USER_FEDERATION (3LO)" }));
+    expect(screen.queryByTestId("menu-sheet")).not.toBeInTheDocument();
+    expect(screen.getByTestId("three-lo-tab")).toBeInTheDocument();
+    expect(screen.getByTestId("menu-button")).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByTestId("menu-button")).toHaveFocus();
+  });
+  it("Escape closes the phone sheet and returns focus to Menu; Escape does not re-open a sheet Present intentionally left open", async () => {
+    await ready();
+    await dismiss();
+    const visibleMenu = vi.spyOn(screen.getByTestId("menu-button"), "getClientRects").mockReturnValue([{}]);
+    await userEvent.click(screen.getByTestId("menu-button"));
+    await screen.findByTestId("menu-sheet");
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByTestId("menu-sheet")).not.toBeInTheDocument();
+    expect(screen.getByTestId("menu-button")).toHaveFocus();
+    await userEvent.click(screen.getByTestId("menu-button"));
+    await userEvent.click(within(await screen.findByTestId("menu-sheet")).getByRole("button", { name: "Present", exact: true }));
+    await userEvent.click(screen.getByTestId("menu-button"));
+    expect(await screen.findByTestId("menu-sheet")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    expect(document.querySelector(".app--presenter")).not.toBeNull();
+    expect(screen.queryByTestId("menu-sheet")).not.toBeInTheDocument();
+    expect(screen.getByTestId("menu-button")).toHaveFocus();
+    visibleMenu.mockRestore();
+  });
+  it("Escape with the mode modal over an open phone sheet closes only the top modal", async () => {
+    let releaseInfo;
+    override.info = () => new Promise((resolve) => { releaseInfo = resolve; });
+    await ready();
+    await userEvent.click(screen.getByTestId("menu-button"));
+    await screen.findByTestId("menu-sheet");
+    releaseInfo(json({ source: "mock", realAvailable: false, version: "0.1.0" }));
+    await screen.findByTestId("mode-modal");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByTestId("mode-modal")).not.toBeInTheDocument());
+    expect(screen.getByTestId("menu-sheet")).toBeInTheDocument();
+    expect(screen.getByTestId("menu-button")).toHaveAttribute("aria-expanded", "true");
+  });
+  it("Escape closes a top dialog, not a phone sheet left open when Menu became hidden on resize", async () => {
+    await ready();
+    await dismiss();
+    const menu = screen.getByTestId("menu-button");
+    const visibleMenu = vi.spyOn(menu, "getClientRects").mockReturnValue([{}]);
+    await userEvent.click(menu);
+    await screen.findByTestId("menu-sheet");
+    visibleMenu.mockReturnValue([]);
+    await userEvent.click(screen.getByTestId("help-link"));
+    await screen.findByTestId("help-dialog");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByTestId("help-dialog")).not.toBeInTheDocument());
+    expect(screen.getByTestId("menu-sheet")).toBeInTheDocument();
+    expect(menu).toHaveAttribute("aria-expanded", "true");
+    visibleMenu.mockRestore();
+  });
+  it("does not let a sheet hidden below a phone dialog intercept the dialog's Escape", async () => {
+    await ready();
+    await dismiss();
+    const visibleMenu = vi.spyOn(screen.getByTestId("menu-button"), "getClientRects").mockReturnValue([{}]);
+    await userEvent.click(screen.getByTestId("menu-button"));
+    await userEvent.click(within(await screen.findByTestId("menu-sheet")).getByRole("button", { name: "Talk track", exact: true }));
+    await screen.findByTestId("talk-track-dialog");
+    await userEvent.click(screen.getByTestId("menu-button"));
+    await screen.findByTestId("menu-sheet");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByTestId("talk-track-dialog")).not.toBeInTheDocument());
+    expect(screen.getByTestId("menu-sheet")).toBeInTheDocument();
+    visibleMenu.mockRestore();
+  });
+  it("shows the M2M introduction only on Agent run and M2M gate, not unrelated flow tabs", async () => {
+    await ready();
+    expect(document.querySelector(".page-intro")).toHaveTextContent("intro text");
+    for (const name of ["USER_FEDERATION (3LO)", "On-behalf-of", "Real", "Diagram", "Talk track"]) {
+      await userEvent.click(nav().getByRole("link", { name }));
+      expect(document.querySelector(".page-intro")).toBeNull();
+    }
+    await userEvent.click(nav().getByRole("link", { name: "M2M gate" }));
+    expect(document.querySelector(".page-intro")).toHaveTextContent("intro text");
+    await userEvent.click(nav().getByRole("link", { name: "Agent run" }));
+    expect(document.querySelector(".page-intro")).toHaveTextContent("intro text");
+  });
+  it("uses the existing ShelfLink integration in the shared header and phone sheet, without TopMenu's later shelf prop", async () => {
+    override.shelf = async () => json({ shelfUrl: "https://shelf.example.invalid" });
+    await ready();
+    await waitFor(() => expect(document.querySelector(".top-menu__row > .shelf-link")).not.toBeNull());
+    await userEvent.click(screen.getByTestId("menu-button"));
+    expect(await within(await screen.findByTestId("menu-sheet")).findByRole("link", { name: "Shelf" })).toBeInTheDocument();
+    expect(screen.getByTestId("top-menu").querySelector("[data-testid=shelf-link]")).toBeNull();
+    expect(within(document.querySelector(".top-menu__row")).getAllByRole("link", { name: "Shelf" })).toHaveLength(1);
+  });
+  it("keeps one verification mark and one Shelf fetch shared by desktop and phone", async () => {
+    override.shelf = async () => json({
+      shelfUrl: "https://shelf.example.invalid",
+      demos: [{ id: "agentcore-pingone-demo-lab", verification: { status: "verified", label: "Verified" } }],
+    });
+    await ready();
+    await waitFor(() => expect(within(document.querySelector(".top-menu__row .top-menu__extra")).getAllByText("Verified")).toHaveLength(1));
+    await waitFor(() => expect(calls.filter((c) => c.url === "/api/shelf")).toHaveLength(2)); // one mark plus the hidden desktop ShelfLink slot
+    await userEvent.click(screen.getByTestId("menu-button"));
+    const sheet = await screen.findByTestId("menu-sheet");
+    expect(await within(sheet).findByRole("link", { name: "Shelf" })).toBeInTheDocument();
+    expect(within(sheet).queryByText("Verified")).toBeNull(); // the one persistent extra badge is visible beside Menu, not duplicated here
+    expect(document.querySelector(".shell-bar .top-menu__extra .verify")).toBeVisible();
+    expect(document.querySelectorAll(".verify")).toHaveLength(1);
+    expect(calls.filter((c) => c.url === "/api/shelf")).toHaveLength(3); // opening the sheet adds only its ShelfLink, never a second mark
+  });
+  it("keyboard-activate every phone sheet tool that closes: its action stays usable and focus lands on an opened dialog or Menu", async () => {
+    override.info = async () => json({ source: "mock", realAvailable: false, version: "0.1.0" });
+    await ready();
+    await dismiss();
+    const menu = () => screen.getByTestId("menu-button");
+    const openAndClick = async (name, dialogTestId = null) => {
+      await userEvent.click(menu());
+      const control = within(await screen.findByTestId("menu-sheet")).getByRole("button", { name, exact: true });
+      control.focus();
+      await userEvent.keyboard("{Enter}");
+      expect(screen.queryByTestId("menu-sheet")).not.toBeInTheDocument();
+      if (dialogTestId) await waitFor(() => expect(screen.getByTestId(dialogTestId)).toContainElement(document.activeElement));
+      else await waitFor(() => expect(menu()).toHaveFocus());
+    };
+    await openAndClick("Present");
+    expect(screen.getByTestId("presenter")).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(menu());
+    await userEvent.click(within(await screen.findByTestId("menu-sheet")).getByRole("button", { name: "Present", exact: true }));
+    await openAndClick("Talk track", "talk-track-dialog");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(menu()).toHaveFocus());
+    await openAndClick("Help", "help-dialog");
+    await userEvent.keyboard("{Escape}"); await waitFor(() => expect(screen.queryByTestId("help-dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(menu()).toHaveFocus());
+    await openAndClick("0.1.0", "release-notes");
+    await userEvent.keyboard("{Escape}"); await waitFor(() => expect(screen.queryByTestId("release-notes")).not.toBeInTheDocument());
+    await waitFor(() => expect(menu()).toHaveFocus());
+    await openAndClick("Reset");
+    await waitFor(() => expect(document.querySelector("main > [role=status]")).toHaveTextContent("Reset: your workspace's evaluations are cleared"));
+  });
+  it("pointer-clicking an open phone Talk-track tool closes it and does not strand Menu in an expanded state", async () => {
+    await ready();
+    await dismiss();
+    await userEvent.click(screen.getByTestId("menu-button"));
+    await userEvent.click(within(await screen.findByTestId("menu-sheet")).getByRole("button", { name: "Talk track", exact: true }));
+    expect(await screen.findByTestId("talk-track-dialog")).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("menu-button"));
+    await userEvent.click(within(await screen.findByTestId("menu-sheet")).getByRole("button", { name: "Talk track", exact: true }));
+    await waitFor(() => expect(screen.queryByTestId("talk-track-dialog")).not.toBeInTheDocument());
+    expect(screen.getByTestId("menu-button")).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByTestId("menu-button")).toHaveFocus();
+  });
+  it("Escape closes native Release Notes, not a phone sheet reopened behind its backdrop", async () => {
+    override.info = async () => json({ source: "mock", realAvailable: false, version: "0.1.0" });
+    await ready();
+    await dismiss();
+    const menu = screen.getByTestId("menu-button");
+    const visibleMenu = vi.spyOn(menu, "getClientRects").mockReturnValue([{}]);
+    await userEvent.click(menu);
+    await userEvent.click(within(await screen.findByTestId("menu-sheet")).getByRole("button", { name: "0.1.0", exact: true }));
+    await screen.findByTestId("release-notes");
+    await userEvent.click(menu);
+    await screen.findByTestId("menu-sheet");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByTestId("release-notes")).not.toBeInTheDocument());
+    expect(screen.getByTestId("menu-sheet")).toBeInTheDocument();
+    expect(menu).toHaveFocus();
+    visibleMenu.mockRestore();
+  });
+  it("desktop version Escape leaves focus on the version control rather than the hidden phone Menu", async () => {
+    override.info = async () => json({ source: "mock", realAvailable: false, version: "0.1.0" });
+    await ready();
+    await dismiss();
+    await userEvent.click(screen.getByTestId("version"));
+    expect(await screen.findByTestId("release-notes")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByTestId("release-notes")).not.toBeInTheDocument());
+    expect(screen.getByTestId("version")).toHaveFocus();
+  });
+  it("closing the phone sheet by its Menu toggle and tab-selection click does not open Talk-track or another tool", async () => {
+    await ready();
+    await dismiss();
+    await userEvent.click(screen.getByTestId("menu-button")); await screen.findByTestId("menu-sheet");
+    await userEvent.click(screen.getByTestId("menu-button"));
+    expect(screen.queryByTestId("menu-sheet")).toBeNull();
+    expect(screen.queryByTestId("talk-track-dialog")).toBeNull();
+    await userEvent.click(screen.getByTestId("menu-button"));
+    await userEvent.click(within(await screen.findByTestId("menu-sheet")).getByRole("link", { name: "USER_FEDERATION (3LO)" }));
+    expect(screen.getByTestId("three-lo-tab")).toBeInTheDocument();
+    expect(screen.queryByTestId("menu-sheet")).toBeNull();
+    expect(screen.queryByTestId("talk-track-dialog")).toBeNull();
+    expect(document.querySelector(".app--presenter")).toBeNull();
+  });
+  it("keeps the industry picker in the phone sheet when the header control is hidden", async () => {
+    await ready();
+    await userEvent.click(screen.getByTestId("menu-button"));
+    const sheet = await screen.findByTestId("menu-sheet");
+    await userEvent.selectOptions(within(sheet).getByRole("combobox", { name: "Industry" }), "finance");
+    await waitFor(() => expect(screen.getByTestId("vertical-select")).toHaveValue("finance"));
+    expect(within(sheet).getByRole("combobox", { name: "Industry" })).toHaveValue("finance");
   });
   it("control and bidi characters are shown as visible escapes", () => {
     expect(visible("a" + String.fromCharCode(0x202e) + "b" + String.fromCharCode(7) + "c" + String.fromCharCode(0x200b) + "d" + String.fromCharCode(0x85) + "e")).toBe("a" + String.fromCharCode(92) + "u202eb" + String.fromCharCode(92) + "u0007c" + String.fromCharCode(92) + "u200bd" + String.fromCharCode(92) + "u0085e");
@@ -481,7 +944,7 @@ describe("release tabs: banner, mode and presenter", () => {
     expect(screen.getByTestId("release-banner")).toHaveTextContent(RELEASE_WORDS);
     expect(screen.getByTestId("release-banner")).toBeVisible();
     expect(screen.getByTestId("mode-modal")).toHaveTextContent(/^MOCK/);
-    expect(screen.getByTestId("mode-select")).toHaveValue("mock");
+    expect(screen.getByTestId("mode-mock")).toHaveAttribute("aria-pressed", "true");
     expect(await screen.findByTestId("obo-no-live")).toHaveTextContent("no Live engine");
   });
   it("the release banner stays in presenter mode, with the matching talk track and the why-it-matters line", async () => {
@@ -521,7 +984,7 @@ describe("render guard: changing the vertical on EVERY tab never blanks the page
       for (const v of ["health", "retail"]) {
         await pickVertical(v);
         expect(screen.getByTestId("mode-modal")).toBeVisible();
-        expect(screen.getByRole("navigation", { name: "Lab sections" })).toBeInTheDocument();
+        expect(document.querySelector(".shell-bar__nav")).toBeInTheDocument();
         expect(screen.queryByTestId("tab-crash")).toBeNull();
         await waitFor(() => expect(screen.getByTestId("panel").textContent.length).toBeGreaterThan(20));
         expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("AgentCore PingOne LAB");
@@ -534,7 +997,7 @@ describe("render guard: changing the vertical on EVERY tab never blanks the page
       override.obo = async (url) => (url === "/api/obo/evaluate" ? { ok: true, status: 200, json: async () => ({}) } : { ok: true, status: 200, json: async () => OBO_STORY }); // an answer with no result
       await ready(); await openTab("On-behalf-of");
       expect(await screen.findByTestId("tab-crash")).toHaveTextContent("could not be drawn");
-      expect(screen.getByTestId("mode-modal")).toBeVisible(); expect(screen.getByTestId("release-banner")).toBeVisible(); expect(screen.getByRole("navigation", { name: "Lab sections" })).toBeInTheDocument();
+      expect(screen.getByTestId("mode-modal")).toBeVisible(); expect(screen.getByTestId("release-banner")).toBeVisible(); expect(document.querySelector(".shell-bar__nav")).toBeInTheDocument();
       await openTab("M2M gate");
       expect(screen.queryByTestId("tab-crash")).toBeNull(); expect(await screen.findByTestId("verdict")).toBeInTheDocument();
       override.obo = undefined; await openTab("On-behalf-of");
@@ -629,7 +1092,7 @@ describe("Real tab", () => {
     override.info = () => json({ source: "real", realAvailable: true, realReason: null, simulated: false });
     render(<App />);
     await screen.findByTestId("top-menu", {}, { timeout: 10000 });
-    expect(screen.getByTestId("mode-select")).toBeVisible();
-    await waitFor(() => expect(screen.getByTestId("mode-select")).toHaveValue("real"), { timeout: 10000 });
+    expect(screen.getByTestId("mode-seg")).toBeVisible();
+    await waitFor(() => expect(screen.getByTestId("mode-real")).toHaveAttribute("aria-pressed", "true"), { timeout: 10000 });
   });
 });

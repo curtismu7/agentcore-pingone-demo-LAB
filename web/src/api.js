@@ -7,8 +7,8 @@ export async function getJson(url) {
 }
 
 // POST /api/evaluate. Returns { ok, body }: a 400 is data (a code and a detail), not an exception.
-export async function evaluate(payload) {
-  const r = await workspaceFetch("/api/evaluate", { method: "POST", body: JSON.stringify(payload) });
+export async function evaluate(payload, vertical = "airlines") {
+  const r = await workspaceFetch(`/api/evaluate?vertical=${encodeURIComponent(vertical)}`, { method: "POST", body: JSON.stringify(payload) });
   let body = {};
   try { body = await r.json(); } catch { /* not JSON */ }
   return { ok: r.ok, status: r.status, body };

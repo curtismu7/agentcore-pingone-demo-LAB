@@ -1,29 +1,75 @@
 /* App layout only. Colours, fonts, controls and the dark theme come from styles/standalone-ui.css (loaded first). Tokens only here:
-   no colour literals, no dark-mode media queries, no forced priority, breakpoints 600px and 900px only. */
-/* No width cap on .app: the body already has the 16px gutter, so the shell bar (-16px) runs edge to edge and .page centres the content. */
+   no colour literals, no dark-mode media queries, no forced priority. Content media queries use 600px/900px;
+   header container queries follow canonical TopMenu's 600px/900px/1200px/1440px compact thresholds. */
+/* The full-bleed dark header has a separate phone sheet; its height comes from the shared compact controls. */
 html { font-size: var(--fs, 16px); }
-/* Shell bar (STANDALONE-UI-PATTERNS.md section 1): Core Dark in both themes, Ping Red gradient rule, full-bleed (the -16px
-   cancels the body gutter); wraps at 600px. position: relative anchors the TopMenu sign-in slot. */
-.shell-bar { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin: 0 -16px; padding: 10px 20px;
-  background: var(--box-dark); color: var(--on-box); border-bottom: 3px solid transparent; border-image: var(--accent-gradient) 1; }
-.shell-bar h1 { margin: 0; color: var(--on-box); font-size: 18px; }
-.shell-brand  { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 10px; font-weight: 700; letter-spacing: 0.02em; }
-.shell-logo { display: inline-grid; place-items: center; min-width: 30px; height: 30px; padding: 0 4px; border-radius: 6px; background: var(--accent-gradient); color: var(--on-accent); font: 800 12px var(--font-mono); }
-.shell-badge { padding: 2px 8px; border-radius: 999px; border: 1px solid transparent; background: var(--accent-gradient); color: var(--on-accent); font: 700 12px var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; }
-.shell-badge--real { background: var(--surface-2); color: var(--status-warn); border-color: var(--status-warn); }
-.shell-nav { display: flex; gap: 4px; flex: 1 1 auto; } /* one row of pills, as in ui-standard-mock; when the bar is full the TopMenu wraps below, not the nav */
-.shell-nav a { padding: 5px 12px; border-radius: 999px; border: 1px solid transparent; color: var(--on-box); text-decoration: none; font-size: 13px; font-weight: 500; white-space: nowrap; }
-.shell-nav a:hover { border-color: var(--on-box); }
-.shell-nav a[aria-current="page"] { background: var(--accent-gradient); color: var(--on-accent); font-weight: 600; }
-.shell-bar .shell-right { margin-left: auto; } /* TopMenu renders .top-menu.shell-right; its own layout stays */
-@media (max-width: 600px) { .shell-bar { gap: 10px; padding: 10px 16px; } .shell-nav { order: 3; flex-basis: 100%; flex-wrap: wrap; } }
-/* Page frame (section 3): one centred 1100px column. */
+.shell-bar { position: relative; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-height: 56px; margin: 0 -16px; padding: 5px 12px;
+  background: var(--box-dark); color: var(--on-box); border-bottom: 1px solid var(--shell-edge); }
+.accent-rule { height: 3px; margin: 0 -16px; background: var(--accent-gradient); }
+.shell-brand { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font-weight: 700; line-height: 1.05; }
+.shell-logo { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 6px; background: var(--accent-gradient); color: var(--on-accent); font: 800 0.75rem var(--font-mono); }
+.shell-bar .shell-brand h1 { overflow-wrap: anywhere; }
+.shell-nav { display: flex; flex: 1 1 auto; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
+.shell-nav a { padding: 4px 8px; border: 1px solid transparent; border-radius: 8px; color: var(--on-box); text-decoration: none; font-size: 0.8125rem; white-space: nowrap; }
+.shell-nav a[aria-current="page"] { background: color-mix(in srgb, var(--on-box) 16%, transparent); box-shadow: inset 0 -3px 0 var(--on-box-line); font-weight: 700; }
+.shell-bar .shell-right { margin-left: auto; }
+.shell-bar .shell-right { flex: 0 0 auto; min-width: 0; }
+/* The whole seven-link strip moves to a second row before tools can cover it; an ample header remains one row. */
+.shell-bar .shell-bar__nav { flex: 1 1 max-content; min-width: max-content; overflow-x: visible; flex-wrap: wrap; }
+.shell-bar .shell-right .top-menu__row { min-width: 0; flex: 1 1 auto; flex-wrap: nowrap; align-items: center; gap: 4px; }
+.shell-bar .shell-right .seg { flex: none; }
+/* TopMenu renders its nav slot in both the bar and the opened phone sheet; the desktop nav owns the bar. */
+.shell-bar .top-menu__row > .sheet__nav { display: none; }
+.shell-bar .sheet .sheet__vertical { display: flex; align-items: center; gap: var(--s-2); margin: 0; color: var(--text); }
+.shell-bar .sheet .sheet__vertical select { flex: 1; min-height: 44px; }
+@container shell (max-width: 1439px) or (max-width: 89.9375rem) {
+  .shell-bar .tbtn__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .shell-nav { gap: 0; }
+  .shell-nav a { padding: 4px; }
+  .shell-bar .top-menu__row { gap: 2px; }
+  .shell-bar .tbtn.tbtn--squeeze { padding-inline: 9px; }
+  .shell-bar .top-menu__ctl { flex-wrap: nowrap; }
+  .shell-bar .seg button { padding-inline: 7px; }
+  .shell-bar .tbtn.tbtn--squeeze, .shell-bar .tbtn.tbtn--icon { padding-inline: 7px; }
+}
+@container shell (max-width: 599px) {
+  /* The phone keeps interactive tools in its sheet. The single optional verification badge stays in extra so a
+     configured Shelf mark is still visible without mounting a duplicate fetch; with no mark this slot is empty. */
+  .shell-bar .top-menu__row > .shelf-link { display: none; }
+  .shell-bar .shell-brand { flex: 1 1 auto; }
+  /* A visible Shelf mark needs its own tools row at the narrowest width instead of squeezing the brand vertically. */
+  .shell-bar .shell-brand h1 { overflow-wrap: anywhere; }
+}
+/* The compact header uses three orderly rows: brand, tools, then a complete, wrapping tab strip.
+   No overlapping reserve or horizontal tab clipping. Canonical TopMenu thresholds stay unchanged.
+   The shared header is its own size container, so a container cannot style itself: this full-bleed
+   shell uses the viewport/iframe width here. Its child query above tracks embedded widths too. */
+@media (max-width: 599px) {
+  .shell-bar { flex-wrap: nowrap; min-height: 56px; padding-block: 4px; }
+  .shell-bar:has(.top-menu__extra .verify) { flex-wrap: wrap; }
+  .shell-bar:has(.top-menu__extra .verify) .shell-brand { flex-basis: 100%; }
+  .shell-bar .shell-nav { display: none; }
+}
+@media (min-width: 600px) and (max-width: 1199px) {
+  .shell-bar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  /* Chromium's exact-600px container rounding can retain the max-599 phone controls; desktop owns this row. */
+  .shell-bar .top-menu__row > .hide-sm { display: inline-flex; }
+  .shell-bar .top-menu__row > .shell__menu { display: none; }
+  .shell-bar .top-menu__row > .top-menu__extra { display: inline-flex; }
+  .shell-bar .top-menu__row > .shelf-link { display: inline-flex; }
+  .shell-bar .shell-brand { grid-row: 1; }
+  .shell-bar .shell-right { grid-row: 2; justify-self: end; }
+  .shell-bar .shell-bar__nav { grid-row: 3; width: 100%; min-width: 0; overflow-x: visible; flex-wrap: wrap; }
+  .shell-bar .shell-nav a { padding-inline: 8px; }
+}
+/* Legacy label rules belong to content, never the canonical header. */
+/* The page keeps the existing wide evidence work area; only the reading line is capped. */
 .page { max-width: 2200px; margin: 0 auto; padding: 4px 0 32px; }
 .head__intro, .intro { margin: 0; max-width: 78ch; color: var(--text-body); font-size: 14px; line-height: 1.5; }
 .page-intro { margin: 12px 0; }
 .page-panel { margin-top: 12px; }
 .chip { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-size: 12px; font-weight: 600; }
-.seg { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; align-items: center; }
+.page .seg { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; align-items: center; }
 .inline { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
 label { display: block; font-size: 13px; font-weight: 600; margin-top: 8px; }
 label.inline { display: inline-flex; margin-top: 0; font-weight: 400; }

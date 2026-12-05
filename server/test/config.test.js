@@ -19,9 +19,9 @@ test('the mode defaults to mock while Real is unconfigured; the source switches 
 
 test('Real is only available when the owner opts in (APD_REAL_ENGINE=1 plus AWS creds, workload name, provider name and return URL), and a bare MODE is never read', () => {
   // isolate from the shared settings file: the owner's ~/Development/.env may legitimately carry the real settings.
-  // loadSharedEnv reads process.env.STANDALONE_ENV, so point it at a nonexistent file for the duration of this test.
+  // loadSharedEnv reads process.env.STANDALONE_ENV, so point it at an existing empty file for this test.
   const savedShared = process.env.STANDALONE_ENV;
-  process.env.STANDALONE_ENV = '/tmp/apd-empty-env/empty.env'; // exists but empty: no fallthrough to the shared file
+  isolateSharedEnv(); // idempotent: reassert the one existing empty file for this isolated block
   try {
     assert.equal(realConfigured({}), false);
     assert.equal(realConfigured({ APD_REAL_ENGINE: '1' }), false, 'the engine flag alone is not enough');

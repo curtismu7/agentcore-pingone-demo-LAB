@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import fs from "node:fs";
 import path from "node:path";
 import App from "./App.jsx";
@@ -28,11 +28,16 @@ describe("verification mark in the header", () => {
     withShelf({ shelfUrl: "http://shelf.example", demos: [{ id: "other-lab", verification: mark("in-progress", "In progress") }, { id: ID, verification: mark("verified", "Verified", { note: "Every flow run on the mock" }) }] });
     render(<App />);
     const bar = within(await screen.findByTestId("top-menu"));
-    expect(await bar.findByText("Verified")).toBeInTheDocument();
+    await waitFor(() => expect(bar.getByText("Verified")).toBeInTheDocument());
     expect(bar.getByRole("link", { name: "Shelf" })).toBeInTheDocument();
     expect(bar.queryByText("In progress")).toBeNull();
+    // One mounted badge serves the header; the optional phone duplicate would repeat the same shelf request.
+    expect(document.querySelectorAll(".top-menu__extra .verify")).toHaveLength(1);
+    expect(document.querySelectorAll(".sheet__nav .verify")).toHaveLength(0);
     expect(document.querySelectorAll(".verify")).toHaveLength(1);
-    expect(bar.getByText("Verified").closest(".verify")).toHaveAttribute("title", expect.stringContaining("Every flow run on the mock"));
+    for (const badge of bar.getAllByText("Verified")) {
+      expect(badge.closest(".verify")).toHaveAttribute("title", expect.stringContaining("Every flow run on the mock"));
+    }
   });
 
   it("shows nothing when the lab is opened on its own port (its /api/shelf has no demos) or the shelf has no mark for it", async () => {
