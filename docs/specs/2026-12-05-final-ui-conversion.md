@@ -8,7 +8,7 @@
 
 Give colleagues using this Mock-only AgentCore identity demo the final standalone shell and evidence presentation without changing what the demo teaches. Convert the shared header, Real-or-mock modal, palette, JSON/diagram/evidence presentation and agent-run-style evidence views while preserving the M2M, USER_FEDERATION and OBO flows, diagrams, talk track, Present mode and every hop. Add the new Agent run tab first only where the lab's existing run engines support it; otherwise preserve the current tabs and record the mapping decision.
 
-Canonical shared sources come only from AI-DEMO-Standalone commit `da1b968c1eb3b4824cc2a685fb261a6a5669a052`, except merged TopMenu PR #913's accessible text-size labels at commit `73f992b7`. Open shared PRs #865, #868, #874 and #887 are excluded. Open lab PR #6 is independent: do not adopt or modify it; whichever lands second must rebase and resolve its Json/main overlap.
+Canonical shared sources come only from AI-DEMO-Standalone commit `da1b968c1eb3b4824cc2a685fb261a6a5669a052`, except merged TopMenu PR #913's accessible text-size labels at commit `73f992b7`. Open shared PRs #865, #868, #874 and #887 are excluded. Open lab PR #6 is independent: do not adopt or modify it; whichever lands second must rebase and resolve its Json/main overlap. `components/Json.jsx` is a DIVERGED but intentional adapter to the canonical full JsonPane; retain it rather than replacing Rule 24 behavior with the snapshot's raw JSON component.
 
 ## Canonical-file classification
 
