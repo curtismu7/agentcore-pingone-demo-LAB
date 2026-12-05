@@ -4,7 +4,7 @@ Date: 2026-12-05
 Standard: `docs/specs/2026-11-29-final-ui-standard.md` @ `da1b968c1eb3b4824cc2a685fb261a6a5669a052`
 Branch: `final-ui/convert` · PR: **#41 open as draft** at application HEAD `6d4634f`
 Classification: agent run **chat** · business story **yes** · Story **no** · take **no**
-State at the end: **implementation, local verification and independent review complete; draft PR #41 published; fresh CI pending on the docs-only review-record correction**
+State at the end: **implementation, local verification and independent review complete; draft PR #41 published; awaiting owner visual acceptance**
 
 ## Source and divergence recheck
 
@@ -26,7 +26,7 @@ The final immutable comparison reports **91 files, zero mismatches**, with `comp
 - [x] **11 Tests and static checks:** commands/results below. No compatibility IDs were added; legacy scenario hashes remain supported, with malformed/unknown/long/hostile values falling back to the safe first M2M case.
 - [x] **Browser:** production Chromium at 1600/1440/1000/375/812, light and dark; seven-tab walk at 1600 and 375 in both themes. Empty/starter state, long content, phone controls and focus, allowed and denied outcomes, Present, Real-unavailable, diagram playback, Talk track and Reset inspected. Screenshots were read; zero page/console errors, zero document/header horizontal overflow. Axe has only the moderate shared `landmark-unique` finding described below; no serious/critical findings.
 - [x] **Independent review:** main-session independent review of application HEAD `6d4634fb767c393b63db4be3a01ccde149fe3ec0` is **COMPLETE: no P0–P2 and no application-code defects**. Canonical provenance is clean: only #913 TopMenu labels plus the intentional Json/runbook exceptions; later Shelf-fetching TopMenu code was not adopted. Seven-tab Agent-first/Sequence-default behavior, exactly three M2M hops with denial only on the final hop, dialog/Escape priority, compact/wide navigation, separate ShelfLink and the single phone verification mark were confirmed. One P3 documentation defect is corrected by this docs-only follow-up. **Review limitation:** read-only inspection, not fresh execution.
-- [x] **Publication/CI:** PR **#41 is open as draft** at application HEAD `6d4634f`; CI run **47580729370** was independently verified with all **five jobs green** at that SHA. Fresh CI is pending on this docs-only record correction. Do not merge; the PR awaits owner visual acceptance. PR #6 remains untouched; whichever of that PR and this conversion lands second must resolve the `Json.jsx`/`main.jsx` overlap.
+- [x] **Publication/CI:** PR **#41 is open as draft** at application HEAD `6d4634f`; CI run **47580729370** was independently verified with all **five jobs green** at that SHA. Docs-only record correction `ae1171e` has fresh CI run **47581736644**, with all five jobs green at the new PR head. Do not merge; the PR awaits owner visual acceptance. PR #6 remains untouched; whichever of that PR and this conversion lands second must resolve the `Json.jsx`/`main.jsx` overlap.
 
 ## First-review dispositions
 
