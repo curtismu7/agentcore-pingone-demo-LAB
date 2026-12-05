@@ -33,11 +33,11 @@ html { font-size: var(--fs, 16px); }
   .shell-bar .tbtn.tbtn--squeeze, .shell-bar .tbtn.tbtn--icon { padding-inline: 7px; }
 }
 @container shell (max-width: 599px) {
-  /* The phone keeps every interactive tool in its sheet. The optional, noninteractive shelf verification badge has
-     its own copy there; its desktop badge does not consume the remaining bar width. */
-  .shell-bar .top-menu__row > .top-menu__extra,
+  /* The phone keeps interactive tools in its sheet. The single optional verification badge stays in extra so a
+     configured Shelf mark is still visible without mounting a duplicate fetch; with no mark this slot is empty. */
   .shell-bar .top-menu__row > .shelf-link { display: none; }
   .shell-bar .shell-brand { flex: 1 1 auto; }
+  /* A visible Shelf mark needs its own tools row at the narrowest width instead of squeezing the brand vertically. */
   .shell-bar .shell-brand h1 { overflow-wrap: anywhere; }
 }
 /* The compact header uses three orderly rows: brand, tools, then a complete, wrapping tab strip.
@@ -46,6 +46,8 @@ html { font-size: var(--fs, 16px); }
    shell uses the viewport/iframe width here. Its child query above tracks embedded widths too. */
 @media (max-width: 599px) {
   .shell-bar { flex-wrap: nowrap; min-height: 56px; padding-block: 4px; }
+  .shell-bar:has(.top-menu__extra .verify) { flex-wrap: wrap; }
+  .shell-bar:has(.top-menu__extra .verify) .shell-brand { flex-basis: 100%; }
   .shell-bar .shell-nav { display: none; }
 }
 @media (min-width: 600px) and (max-width: 1199px) {

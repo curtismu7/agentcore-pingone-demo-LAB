@@ -36,10 +36,12 @@ test('TopMenu is the fixed snapshot plus only #913 text-size names; later Shelf 
   assert.doesNotMatch(topMenu, /\bshelfHref\b|\bfetchedShelf\b|\baskShelf\b/);
 });
 
-test('the desktop ShelfLink duplicate in the shared row is hidden below the fixed 599px query, with navigation retained at Large text', () => {
+test('the desktop ShelfLink duplicate is hidden below the fixed 599px query while the one VerifyMark stays visible', () => {
   const css = read('web/src/app.css');
   assert.match(css, /\.shell-bar \.top-menu__row > \.sheet__nav\s*\{[^}]*display:\s*none/);
-  assert.match(css, /@container shell \(max-width: 599px\)\s*\{[\s\S]*?\.top-menu__row\s*>\s*\.top-menu__extra,\s*[^\n{]*\.top-menu__row\s*>\s*\.shelf-link\s*\{\s*display:\s*none/);
+  const phone = /@container shell \(max-width: 599px\)\s*\{([\s\S]*?)\n\}/.exec(css)[1];
+  assert.match(phone, /\.top-menu__row\s*>\s*\.shelf-link\s*\{\s*display:\s*none/);
+  assert.doesNotMatch(phone, /\.top-menu__row\s*>\s*\.top-menu__extra[\s,{][^}]*display:\s*none/, 'do not hide the only configured Shelf mark on phones');
   assert.doesNotMatch(css, /37\.4375rem/, 'a rem container threshold moves when Large text changes the root font size');
 });
 
@@ -88,8 +90,10 @@ test('no shipped text names a real customer, company or tenant', () => {
       const p = path.join(dir, name);
       if (fs.statSync(p).isDirectory()) walk(p);
       // Two byte-pinned canonical reference files name hop kinds / reference apps, not customers: never rewrite them to satisfy this scan.
-      else if (!['repo.test.mjs', 'story.test.js', 'content-pack.test.mjs', 'hop-catalog.json'].some((n) => p.endsWith(n))) {
-        const t = fs.readFileSync(p, 'utf8').toLowerCase();
+      else if (!['repo.test.mjs', 'story.test.js', 'content-pack.test.mjs'].some((n) => p.endsWith(n))) {
+        const t = (p.endsWith('hop-catalog.json')
+          ? fs.readFileSync(p, 'utf8').replace('"personal-agent-lookup"', '"registry-lookup"')
+          : fs.readFileSync(p, 'utf8')).toLowerCase();
         for (const w of ['united airlines', 'mileageplus', 'datapower', 'optum', 'unitedhealth', 'uhg', 'member benefit', 'personal-agent', 'personal agent']) if (t.includes(w)) hits.push(`${path.relative(root, p)}: ${w}`);
       }
     }

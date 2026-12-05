@@ -43,21 +43,20 @@ export default function AgentRunTab({ story, vertical = "airlines", resetSignal 
   const requestSeq = useRef(0);
   const turnSeq = useRef(0);
   const alive = useRef(true);
-  const previousReset = useRef({ resetSignal, story });
+  const previousReset = useRef(resetSignal);
   useEffect(() => () => { alive.current = false; requestSeq.current += 1; }, []);
   const reply = live.done && run.reply ? run.reply : null;
 
   useEffect(() => { setSelected(live.last?.n ?? null); }, [live.revealed, run.key]);
   useEffect(() => {
-    const previous = previousReset.current;
-    previousReset.current = { resetSignal, story };
-    if (previous.resetSignal === resetSignal && previous.story === story) return; // mounting is not a workspace Reset
+    if (previousReset.current === resetSignal) return; // key={vertical} already gives a changed story its own clean mount
+    previousReset.current = resetSignal;
     requestSeq.current += 1;
     setRun({ hops: [], key: 0, result: null, reply: null, scenario: null, turns: [] });
     setSelected(null);
     setBusy(false);
     onRun?.(null);
-  }, [resetSignal, story]);
+  }, [resetSignal]);
 
   const ask = async (text) => {
     if (busy) return;

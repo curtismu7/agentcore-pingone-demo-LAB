@@ -15,7 +15,7 @@ The final immutable comparison reports **91 files, zero mismatches**, with `comp
 ## Definition of done
 
 - [x] **2 Palette and shared packages:** canonical stylesheet at the fixed snapshot; package and stylesheet pins regenerated; comparisons above pass. Shared `main` has moved since the fixed snapshot and is not this conversion's oracle.
-- [x] **3 Header:** shared TopMenu with one View menu, current test IDs, Shelf link and phone menu. `check-shelf-link.mjs` reports `OK agentcore-pingone-demo-LAB` (link, route and compose). The isolated build has no Shelf URL, so the lab's ShelfLink correctly omits both the Shelf link and verification badge; a configured Shelf has one desktop badge and a separate phone-sheet badge, asserted by tests.
+- [x] **3 Header:** shared TopMenu with one View menu, current test IDs, Shelf link and phone menu. `check-shelf-link.mjs` reports `OK agentcore-pingone-demo-LAB` (link, route and compose). The isolated build has no Shelf URL, so the lab's ShelfLink correctly omits both the Shelf link and verification badge; a configured Shelf has one persistent header badge, including a readable phone tools row, without an additional phone-sheet badge or a duplicate fetch; browser and unit tests assert this.
 - [x] **4 Mode modal:** canonical ModeModal says MOCK or REAL according to `/api/info`, not a generic simulation banner. The isolated production server reports `source: "mock", realAvailable: false`; Real stays disabled and was not invoked.
 - [x] **5 Agent run:** first/default tab remains a chat over the five existing M2M cases; Sequence default, Flow not offered. Only the three recorded in-process M2M hops enter canonical evidence, with legacy opaque request/response panes retained. Unknown input sends no request; 3LO/OBO get no invented evidence adapter. Final-hop-only denial and lab-owned, not live-gateway, hop teaching are covered by server tests.
 - [x] **6 Story:** N/A — this lab has neither Story mode nor a video take.
@@ -38,7 +38,7 @@ The final immutable comparison reports **91 files, zero mismatches**, with `comp
 | P2 — catalog lessons overclaim live JWT/PDP work | Lab-owned `spec` text describes only in-process mock behavior, preserves raw trace evidence, and tests reject external-check claims. |
 | P2 — Agent starter actors/views leave misleading blanks | Exact Agent/Gateway/Authorize starter cast and honest empty Topology/Tokens text; no browser, IdP, MCP, 3LO or OBO starter hop. |
 | P2 — Agent Present lost simulation/trap/unverified teaching | Agent uses the same relevant Present entries as M2M gate; regression asserts all four lines. |
-| P2 — phone lost shelf verification/hidden controls | Separate phone-sheet VerifyMark; responsive controls remain reachable through desktop compact tools or the sheet. No fake duplicate badge requirement when no Shelf exists. |
+| P2 — phone lost shelf verification/hidden controls | One persistent header VerifyMark remains visible on phones, avoiding both the missing mark and duplicate requests; its tools wrap below the full-width brand. Responsive controls remain reachable through compact tools or the sheet. No fake badge renders without a Shelf mark. |
 | P2 — compact 601–1199px controls/tabs clipped | Lab-local `app.css` now lays out brand, tools and a wrapping seven-tab strip in ordered rows, leaving canonical TopMenu and vendored CSS unchanged. Browser matrix shows zero overflow. |
 | P3 — pin manifest and hash parser silently skipped files | Explicit 18-entry required manifest; unsupported/malformed/missing entries fail; JsonPane CSS pin retains generated two-space filename format. |
 | P3 — phone tab selection lost keyboard focus | Selection closes the sheet and restores focus to Menu; test focuses the returned control. |
@@ -110,8 +110,19 @@ Independent review of `dd2c179048f6a63f95e08ced56ab58b1145aef18` returned **NOT 
 - Agent, M2M scenario and custom-token evaluations send the selected `vertical`, fixing the mixed industry-pack hop/cast data now visible on the default tab.
 - The one remaining absolute settings path is rewritten portably; the repository test scans every Markdown file under `docs/`.
 - Per-process test settings reuse one empty temporary file and remove its directory on exit.
-- Only the one header `VerifyMark` remains mounted, eliminating its duplicate shelf request. The separately rendered ShelfLink phone-sheet behavior remains unchanged.
+- Only the one header `VerifyMark` remains mounted, eliminating its duplicate shelf request. It stays visible on phones rather than moving into a duplicate sheet instance. The separately rendered ShelfLink phone-sheet behavior remains unchanged.
 Failing-first and focused receipts are `../logs/review-dd2c179-ui-failing-first.log`, `../logs/review-dd2c179-facts-failing-first.log`, `../logs/review-dd2c179-ui-green.log` and `../logs/review-dd2c179-facts-green.log` (78 focused UI tests, two evidence tests). This amendment requires another independent exact-HEAD review; neither `d902f38` nor `dd2c179` was published.
+
+### Phone Shelf visibility and request-lifecycle review of `67cf770`
+
+Independent review of `67cf770e578c54412fc45c0b0746f648043d4aa7` returned **NOT CLEAN: one P2, four P3s, three P3 nits**, plus one older P3 (`../logs/independent-review-67cf770.log`). No P0/P1 was found. The complete disposition:
+
+- **P2 / one phone mark, one fetch:** removing the duplicate sheet badge also removed the only phone-visible mark. The single persistent header badge now remains visible on phones without another component or request. At the narrowest width its tools wrap below the full-width brand; the initial screenshot caught the squeezed-brand defect, and the corrected final screenshots show a readable two-row header. Ten production Chromium cells cover 375/599px, Small/Medium/Large, both themes and a real iframe (`../logs/phone-verify-final-7.log`, `../after/phone-verify/`).
+- **P3 / immutable manual UI-standard check:** the default canonical URL names the exact fixed snapshot rather than the moving shared checkout; `npm run check:ui-standard` runs it, with `STANDALONE_UI_CANONICAL` retained for offline local use. Strict Rule 24 now scans `$root/web/src`, so its behavior does not depend on the caller's directory. The checker was run from outside the repository.
+- **P3 / story-arrival lifecycle and older Diagram pack mixing:** only `resetSignal` triggers the Agent reset effect; `key={vertical}` remains the clean industry-remount boundary. Selecting an Industry immediately clears the previous pack's shared Diagram run. A throttled-story regression confirms both that a fresh retail chat survives the late retail story and that no airline evidence remains on the retail Diagram.
+- **P3 nits / pins and scan:** `JsonPane.sha256` has no malformed leading blank line and passes `shasum -a 256 -c`; the identifier scanner excludes only the pinned catalog's one unrelated registry-lookup key, not the whole file.
+
+Failing-first receipts are `../logs/review-67cf770-repo-failing-first.log`, `../logs/review-67cf770-phone-lifecycle-failing-first.log` and the screenshot-driven first phone checks `../logs/phone-verify-final-1.log` through `-6.log`. The corrected focused UI/repository suites pass in `../logs/review-67cf770-ui-green.log` and `../logs/review-67cf770-repo-green.log`. This amendment requires a new independent exact-HEAD review; no reviewed candidate has been published.
 
 ## Verification evidence
 

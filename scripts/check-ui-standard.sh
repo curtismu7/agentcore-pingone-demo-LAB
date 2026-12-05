@@ -3,8 +3,8 @@
 # hand-edited since it was vendored.
 #
 # Canonical copy, first match wins: STANDALONE_UI_CANONICAL (a path), then
-# $HOME/Development/AI-DEMO-Standalone/shared/standalone-ui.css, then (CI, or any machine without the meta repo) a fresh
-# download of shared/standalone-ui.css from the meta repo's main on GitHub (STANDALONE_UI_CANONICAL_URL overrides the URL,
+# A fresh download of shared/standalone-ui.css from this converted app's immutable snapshot on GitHub.
+# Set STANDALONE_UI_CANONICAL to a local snapshot for offline checks (STANDALONE_UI_CANONICAL_URL overrides the URL,
 # STANDALONE_UI_NO_FETCH=1 turns the download off). If the download itself fails (offline, GitHub down) the script says so
 # and falls back to the pinned hash alone, so an outage never turns CI red.
 # An older copy (canonical moved on) follows conversion (final UI standard section 6): a converted app
@@ -18,8 +18,8 @@
 set -u
 copy_rel="web/src/styles/standalone-ui.css"   # <- the one line that differs per repo: where the vendored copy lives
 root="$(cd "$(dirname "$0")/.." && pwd)"
-canonical="${STANDALONE_UI_CANONICAL:-$HOME/Development/AI-DEMO-Standalone/shared/standalone-ui.css}"
-canonical_url="${STANDALONE_UI_CANONICAL_URL:-https://raw.githubusercontent.com/curtismu7/AI-DEMO-Standalone/main/shared/standalone-ui.css}"
+canonical="${STANDALONE_UI_CANONICAL:-}"
+canonical_url="${STANDALONE_UI_CANONICAL_URL:-https://raw.githubusercontent.com/curtismu7/AI-DEMO-Standalone/da1b968c1eb3b4824cc2a685fb261a6a5669a052/shared/standalone-ui.css}"
 copy="$root/$copy_rel"
 pin="$root/scripts/standalone-ui.sha256"
 hash() { shasum -a 256 "$1" | cut -d' ' -f1; }
@@ -96,7 +96,7 @@ fi
 # Rule 24 (owner, 2026-11-14): no hand-rolled JSON panes. A lab rendering JSON with
 # a bare <pre>{JSON.stringify(...)} in JSX (and no vendored JsonView) fails.
 # Advisory until labs converge; fix drift in the PR that touches the page.
-hand_rolled=$(grep -rn --include='*.jsx' -E '<pre[^>]*>\{?\s*JSON\.stringify' web/src 2>/dev/null | grep -v JsonView | wc -l | tr -d ' ')
+hand_rolled=$(grep -rn --include='*.jsx' -E '<pre[^>]*>\{?\s*JSON\.stringify' "$root/web/src" 2>/dev/null | grep -v JsonView | wc -l | tr -d ' ')
 if [ "${RULE24_STRICT:-0}" = "1" ] && [ "$hand_rolled" -gt 0 ]; then
   echo "RULE24 FAIL: $hand_rolled hand-rolled JSON pane(s) in web/src (use the shared JsonView)"
   exit 1

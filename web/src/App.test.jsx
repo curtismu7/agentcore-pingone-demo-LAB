@@ -380,6 +380,27 @@ describe("Mock | Real toggle (every page, rule 19)", () => {
 });
 
 describe("industry pack propagation", () => {
+  it("changing Industry clears the Diagram run, and a delayed new story cannot wipe a new Agent turn", async () => {
+    await ready(); // the first airline run completed before this pending retail story
+    let answerStory;
+    override.scenarios = () => new Promise((resolve) => { answerStory = () => resolve(json({ ...STORY, cast: { ...STORY.cast, castBrand: "Northwind Retail" } })); });
+    await userEvent.click(nav().getByRole("link", { name: "Diagram" }));
+    fireEvent.click((await screen.findByText("Agent (AgentCore Runtime)")).closest(".react-flow__node"));
+    expect(document.querySelector(".react-flow").textContent).toContain("hop 1");
+    await userEvent.selectOptions(screen.getByTestId("vertical-select"), "retail");
+    expect(document.querySelector(".react-flow").textContent).not.toContain("hop 1"); // no airline run on the retail diagram
+    await userEvent.click(nav().getByRole("link", { name: "Agent run" }));
+    await userEvent.click(screen.getByRole("button", { name: "Run allowed: act.sub matches", exact: true }));
+    await screen.findByTestId("verdict-banner");
+    answerStory(); // late retail story: the fresh retail turn must remain settled and visible
+    await waitFor(() => expect(screen.queryByText(/Ask AirGuard Airlines/)).toBeNull());
+    expect(screen.getByText(/acting for Northwind Retail/)).toBeInTheDocument();
+    expect(screen.getByTestId("turn-answer-text")).toHaveTextContent("Both match.");
+    await userEvent.click(nav().getByRole("link", { name: "Diagram" }));
+    fireEvent.click((await screen.findByText("Agent (AgentCore Runtime)")).closest(".react-flow__node"));
+    expect(document.querySelector(".react-flow").textContent).toContain("hop 1"); // the retail run stays after its story arrives
+  });
+
   it("Agent run and M2M gate evaluate the selected retail pack, including custom tokens", async () => {
     render(<App />);
     await screen.findByTestId("agent-run");
@@ -808,7 +829,8 @@ describe("accessibility structure and display safety", () => {
     await userEvent.click(screen.getByTestId("menu-button"));
     const sheet = await screen.findByTestId("menu-sheet");
     expect(await within(sheet).findByRole("link", { name: "Shelf" })).toBeInTheDocument();
-    expect(within(sheet).queryByText("Verified")).toBeNull();
+    expect(within(sheet).queryByText("Verified")).toBeNull(); // the one persistent extra badge is visible beside Menu, not duplicated here
+    expect(document.querySelector(".shell-bar .top-menu__extra .verify")).toBeVisible();
     expect(document.querySelectorAll(".verify")).toHaveLength(1);
     expect(calls.filter((c) => c.url === "/api/shelf")).toHaveLength(3); // opening the sheet adds only its ShelfLink, never a second mark
   });

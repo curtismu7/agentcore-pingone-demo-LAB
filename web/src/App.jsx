@@ -58,7 +58,11 @@ const hashParts = () => {
 };
 
 export default function App() {
-  const [vertical, setVertical] = useState("airlines");
+  const [vertical, setVerticalState] = useState("airlines");
+  const setVertical = useCallback((next) => {
+    setLastRun(null); // a previous pack's run must not appear on a new pack's Diagram
+    setVerticalState(next);
+  }, []);
   const [talkOpen, setTalkOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
@@ -232,7 +236,7 @@ export default function App() {
                 {(story?.verticals || ["airlines"]).map((id) => <option key={id} value={id}>{id}</option>)}
               </select>
             </label>
-            {/* The one header VerifyMark serves the sheet too; do not mount a second shelf request here. */}
+            {/* The persistent extra badge stays visible beside Menu; do not duplicate its fetch in the sheet. */}
           </nav>
           <ShelfLink />
         </TopMenu>
