@@ -2,7 +2,7 @@ import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { visible } from "./safeText";
 import userEvent from "@testing-library/user-event";
-import App, { MODE_LINES } from "./App";
+import App, { MODE_LINES, TABS } from "./App";
 import { labelOffsets } from "./components/PatternDiagram";
 import { setJsonView } from "./components/JsonPane.jsx";
 
@@ -12,9 +12,9 @@ const SCEN = [
   { id: "act-text", title: 'Denied: act emitted as the text "{}"', expected: "deny", lesson: "The trap.", token: TOKEN({ client_id: "a", act: "{}" }) },
 ];
 const STORY = {
-  title: "t", intro: "intro text", banner: "SIMULATED, MOCK mode: a mock token", tokenLabel: "MOCK-ISSUED teaching token", verticals: ["airlines", "retail", "health"],
+  title: "t", intro: "intro text", banner: "SIMULATED, MOCK mode: a mock token", tokenLabel: "MOCK-ISSUED teaching token", verticals: ["airlines", "retail", "health", "finance"],
   rule: { name: "Registered agent only (mock)", appliesTo: "Agent API", note: "n", requiredClaims: [{ path: "client_id", equals: "a" }, { path: "act.sub", equals: "a" }] },
-  scenarios: SCEN, cast: { castAgentId: "a" },
+  scenarios: SCEN, cast: { castAgentId: "a", castBrand: "AirGuard Airlines" },
   facts: [{ id: "m2m-shape", status: "measured", text: "M2M returns the accessToken directly.", source: "skill" }, { id: "x", status: "inferred", text: "The rule is ours.", source: "this lab" }],
   talkTrack: [{ id: "say-first", title: "Say first", say: "Everything is simulated." }, { id: "m2m", title: "M2M", say: "Walk the five scenarios." }, { id: "three-lo", title: "USER_FEDERATION", say: "Four shapes decide it." }, { id: "three-lo-vs-m2m", title: "When to pick which", say: "M2M for itself, 3LO for a human." }, { id: "obo", title: "On-behalf-of", say: "Ping release claim, UNVERIFIED on our tenant. Swap the token." }, { id: "why-obo", title: "Why it matters: OBO (Ping claims)", say: "Per Ping's deck, slide 48." }, { id: "unverified", title: "What we do not claim", say: "The step order is our model." }],
 };
@@ -95,11 +95,17 @@ function mockFetch() {
     if (url.startsWith("/api/obo")) { if (override.obo) return override.obo(url, opts); return url === "/api/obo/evaluate" ? json(oboRun(JSON.parse(opts.body).scenario, JSON.parse(opts.body))) : json(OBO_STORY); }
     if (url === "/api/reset") return json({ reset: "ok" });
     if (url === "/api/evaluate") {
+      if (override.evalError) return json({ error: "too_deep", detail: "nesting deeper than 6" }, 400);
       const body = JSON.parse(opts.body);
       if (body.scenario) {
         const s = SCEN.find((x) => x.id === body.scenario);
         const trap = s.id === "act-text";
-        return json({ decision: s.expected, expected: s.expected, traceId: "a".repeat(32), hops: [hop(1), hop(2), hop(3)],
+        return json({ decision: s.expected, expected: s.expected, scenario: s.id, traceId: "a".repeat(32), hops: [hop(1), hop(2), hop(3)],
+          evidenceHops: [1, 2, 3].map((n) => ({ n, kind: n === 1 ? "gateway-check" : n === 2 ? "policy-check" : "verdict", title: hop(n).label,
+            from: n === 1 ? "agent" : n === 2 ? "gateway" : "authorize", to: n === 1 ? "gateway" : n === 2 ? "authorize" : "gateway",
+            mock: true, verdict: s.expected === "allow" ? "ok" : "deny", label: hop(n).label, request: hop(n).request, response: hop(n).response,
+            spec: { none: true, why: "The lab's own rule engine.", failure: "Do not mistake a model for a live policy." }, fact: "decision recorded",
+            decision: n === 3 ? { outcome: s.expected === "allow" ? "PERMIT" : "DENY", by: "Registered agent only (mock)", reasons: trap && n === 3 ? ["parent_not_object"] : [] } : undefined })),
           checks: [{ path: "client_id", ok: true, reason: "match", detail: "ok" }, { path: "act.sub", ok: !trap, reason: trap ? "parent_not_object" : "match", detail: trap ? "act is the string \"{}\", not an object" : "ok" }],
           flat: trap ? [{ path: "act", value: "{}" }, { path: "client_id", value: "a" }] : [{ path: "act.sub", value: "a" }, { path: "client_id", value: "a" }] });
       }
@@ -112,10 +118,99 @@ beforeEach(() => { override = {}; mockFetch(); window.location.hash = ""; setJso
 afterEach(() => sessionStorage.clear());
 
 // The lab sections are the shell-bar's pill nav links (STANDALONE-UI-PATTERNS section 1); the current one has aria-current="page".
-const nav = () => within(screen.getByRole("navigation", { name: "Lab sections" }));
+const nav = () => within(document.querySelector(".shell-bar__nav"));
 // The mode modal owns the keyboard while it is open (presenter hotkeys do not reach the page): dismiss it before a test presses keys.
 const dismiss = async () => { fireEvent.click(await screen.findByTestId("mode-modal-ok")); await waitFor(() => expect(screen.queryByTestId("mode-modal")).toBeNull()); };
-const ready = async () => { render(<App />); await screen.findByText("Allowed: act.sub matches"); await screen.findByTestId("verdict"); };
+const ready = async () => {
+  render(<App />);
+  await screen.findByTestId("agent-run");
+  const root = within(document.querySelector(".shell-bar__nav"));
+  if (root.queryByRole("link", { name: "M2M gate" })) {
+    fireEvent.click(root.getByRole("link", { name: "M2M gate" }));
+    await screen.findByText("Allowed: act.sub matches");
+    await screen.findByTestId("verdict");
+  }
+};
+
+describe("canonical Agent run chat", () => {
+  it("opens first with a greeting, Send, prompts, four evidence views and no Run button; every legacy hash still opens", async () => {
+    render(<App />);
+    await screen.findByTestId("agent-run");
+    expect(nav().getByRole("link", { name: "Agent run" })).toHaveAttribute("aria-current", "page");
+    expect(nav().getAllByRole("link")[0]).toHaveTextContent("Agent run");
+    expect(screen.getByTestId("starters")).toHaveTextContent("AirGuard Airlines");
+    expect(screen.getByTestId("composer-input")).toBeVisible();
+    expect(screen.getByTestId("composer-send")).toHaveTextContent("Send");
+    expect(screen.queryByTestId("composer-run")).toBeNull();
+    for (const view of ["sequence", "reel", "topology", "tokens"]) expect(screen.getByTestId(`evtab-${view}`)).toBeVisible();
+    expect(screen.queryByTestId("evtab-flow")).toBeNull();
+    expect(screen.getByTestId("evidence-starter")).toBeVisible();
+    for (const id of TABS.filter((t) => t.id !== "agent")) {
+      window.location.hash = `#${id.id}`;
+      fireEvent(window, new HashChangeEvent("hashchange"));
+      await waitFor(() => expect(nav().getByRole("link", { name: id.label })).toHaveAttribute("aria-current", "page"));
+    }
+    window.location.hash = "";
+    fireEvent(window, new HashChangeEvent("hashchange"));
+  });
+
+  it("runs a typed prompt in the visitor's words, derives its reply and evidence from the engine, and stops after three hops", async () => {
+    render(<App />);
+    await screen.findByTestId("agent-run");
+    await userEvent.type(screen.getByTestId("composer-input"), "Run allowed");
+    await userEvent.click(screen.getByTestId("composer-send"));
+    await screen.findByText("Run allowed");
+    await waitFor(() => expect(screen.getByTestId("turn-answer-text")).toHaveTextContent("Both match."));
+    expect(screen.getByTestId("agent-status")).toHaveTextContent("Done");
+    expect(screen.getByTestId("verdict-banner")).toHaveTextContent("ALLOWED");
+    expect(screen.getByTestId("turn-governance")).toHaveTextContent("Simulated check");
+    expect(calls.filter((c) => c.url === "/api/evaluate")).toHaveLength(1);
+    expect(JSON.parse(calls.find((c) => c.url === "/api/evaluate").opts.body)).toEqual({ scenario: "allowed" });
+    expect(screen.getByTestId("evidence-count")).toHaveTextContent("3 of 3 hops");
+    fireEvent.click(screen.getByTestId("evtab-reel"));
+    expect(screen.getByLabelText("Movie reel", { selector: "div" })).toBeVisible();
+    expect(document.querySelector(".reel-vertical")).toBeNull();
+    fireEvent.click(screen.getByTestId("evtab-topology"));
+    expect(document.querySelector(".reel-vertical")).not.toBeNull();
+    fireEvent.click(screen.getByTestId("evtab-tokens"));
+    expect(screen.getByTestId("tokens-empty")).toHaveTextContent("No token has been issued yet");
+  });
+
+  it("uses one handler for a Try one chip and All prompts, keeps hashes, and refuses unknown text without an engine request", async () => {
+    render(<App />);
+    await screen.findByTestId("agent-run");
+    await userEvent.click(screen.getByTestId("wtt-select"));
+    await userEvent.selectOptions(screen.getByTestId("wtt-select"), "allowed");
+    await screen.findByTestId("verdict-banner");
+    expect(calls.filter((c) => c.url === "/api/evaluate")).toHaveLength(1);
+    const chip = screen.getAllByRole("button").find((el) => el.textContent === "Run denied: act emitted as the text \"{}\"");
+    await userEvent.click(chip);
+    await waitFor(() => expect(calls.filter((c) => c.url === "/api/evaluate")).toHaveLength(2));
+    await waitFor(() => expect(screen.getByTestId("verdict-banner")).toHaveTextContent("REFUSED"));
+    expect(screen.getByTestId("agent-status")).toHaveTextContent("Refused");
+    expect(calls.filter((c) => c.url === "/api/evaluate")).toHaveLength(2);
+    expect(window.location.hash).toBe("");
+    await userEvent.type(screen.getByTestId("composer-input"), "please change a real tenant");
+    await userEvent.click(screen.getByTestId("composer-send"));
+    await screen.findByText(/I can only run the listed M2M scenarios/);
+    expect(calls.filter((c) => c.url === "/api/evaluate")).toHaveLength(2);
+  });
+
+  it("an API refusal and a network failure never claim success and leave the next prompt usable", async () => {
+    render(<App />);
+    await screen.findByTestId("agent-run");
+    override.evalError = true;
+    await userEvent.type(screen.getByTestId("composer-input"), "Run allowed");
+    await userEvent.click(screen.getByTestId("composer-send"));
+    await screen.findByText(/The mock engine refused this request/);
+    expect(screen.queryByTestId("verdict-banner")).toBeNull();
+    override.evalError = false;
+    await userEvent.clear(screen.getByTestId("composer-input"));
+    await userEvent.type(screen.getByTestId("composer-input"), "Run allowed");
+    await userEvent.click(screen.getByTestId("composer-send"));
+    await waitFor(() => expect(screen.getAllByTestId("turn-answer-text").some((el) => el.textContent.includes("Both match."))).toBe(true));
+  });
+});
 
 describe("shell", () => {
   it("the airlines vertical (AirGuard Airlines) is the default: selected in the picker and asked for first", async () => {
@@ -127,7 +222,7 @@ describe("shell", () => {
     await ready();
     expect(screen.getByTestId("mode-modal")).toHaveAttribute("data-mode", "mock");
     expect(screen.getByTestId("mode-modal")).toHaveTextContent(/^MOCK.*simulated.*Nothing here calls a real gateway, identity provider, AWS account or tenant\./);
-    expect(screen.getByTestId("mode-select")).toHaveValue("mock");
+    expect(screen.getByTestId("mode-mock")).toHaveAttribute("aria-pressed", "true");
     const ev = calls.find((c) => c.url === "/api/evaluate");
     expect(ev.opts.headers["x-workspace"]).toMatch(/^[a-z0-9-]{1,40}$/);
   });
@@ -143,24 +238,24 @@ describe("Mock | Real toggle (every page, rule 19)", () => {
     await ready();
     for (const name of ["M2M gate", "USER_FEDERATION (3LO)", "On-behalf-of", "Diagram", "Talk track"]) {
       await userEvent.click(nav().getByRole("link", { name }));
-      expect(screen.getByTestId("mode-select")).toBeVisible();
-      expect(screen.getByTestId("mode-select")).toHaveValue("mock");
-      expect(screen.getByTestId("mode-select").querySelector('option[value="real"]')).toBeDisabled();
+      expect(screen.getByTestId("mode-seg")).toBeVisible();
+      expect(screen.getByTestId("mode-mock")).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByTestId("mode-real")).toHaveAttribute("aria-disabled", "true");
     }
-    await userEvent.selectOptions(screen.getByTestId("mode-select"), "real"); // a disabled option does nothing
-    expect(screen.getByTestId("mode-select")).toHaveValue("mock");
+    await userEvent.click(screen.getByTestId("mode-real")); // the unavailable Real button does nothing
+    expect(screen.getByTestId("mode-mock")).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByTestId("mode-modal")).toHaveAttribute("data-mode", "mock");
   });
   it("pressing Mock when already on Mock makes no /api/mode request", async () => {
     await ready();
     const before = calls.filter((c) => c.url === "/api/mode").length;
-    await userEvent.selectOptions(screen.getByTestId("mode-select"), "mock");
+    await userEvent.click(screen.getByTestId("mode-mock"));
     expect(calls.filter((c) => c.url === "/api/mode").length).toBe(before);
   });
   it("switching to Mock after a Real press POSTs /api/mode with exactly {source} and reloads the data", async () => {
     override.info = async () => ({ ok: true, status: 200, json: async () => ({ source: "real", realAvailable: true, realReason: null, simulated: true }) });
     await ready();
-    await userEvent.selectOptions(screen.getByTestId("mode-select"), "mock");
+    await userEvent.click(screen.getByTestId("mode-mock"));
     await waitFor(() => expect(calls.some((c) => c.url === "/api/mode" && JSON.parse(c.opts.body).source === "mock")).toBe(true));
     await waitFor(() => expect(calls.some((c) => c.url === "/api/evaluate" && c.url === "/api/mode" ? false : c.url === "/api/evaluate" && calls.indexOf(c) > calls.findIndex((x) => x.url === "/api/mode"))).toBe(true));
   });
@@ -407,6 +502,7 @@ describe("the mode modal: shown on every tab and in presenter mode, in every sta
     let release;
     const held = new Promise((r) => { release = r; });
     override.info = () => held;
+    window.location.hash = "#gate";
     render(<App />);
     await screen.findByTestId("verdict");
     expect(screen.queryByTestId("mode-modal")).toBeNull();
@@ -431,15 +527,14 @@ describe("links from the content pack: /#scenario-<id>", () => {
     expect(screen.getByRole("button", { name: /text "\{\}"/ })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByTestId("verdict").querySelector('[data-reason="parent_not_object"]')).not.toBeNull();
   });
-  it("an unknown or hostile id falls back to the first scenario", async () => {
-    for (const h of ["#scenario-nope", "#scenario-__proto__", "#scenario-" + "a".repeat(80)]) {
+  for (const h of ["#scenario-nope", "#scenario-__proto__", "#scenario-" + "a".repeat(80)]) {
+    it(`an unknown or hostile id falls back to the first scenario: ${h.slice(0, 35)}`, async () => {
       window.location.hash = h;
-      const { unmount } = render(<App />);
+      render(<App />);
       await waitFor(() => expect(screen.getByTestId("verdict")).toHaveTextContent("ALLOW"));
       expect(screen.getByRole("button", { name: /Allowed/ })).toHaveAttribute("aria-pressed", "true");
-      unmount();
-    }
-  });
+    });
+  }
   it("a hash change while open switches the scenario", async () => {
     await ready();
     window.location.hash = "#scenario-act-text";
@@ -452,15 +547,33 @@ describe("accessibility structure and display safety", () => {
     await ready();
     expect(screen.getAllByRole("main")).toHaveLength(1);
     expect(screen.getByRole("banner")).toHaveClass("shell-bar");
-    expect(screen.getByRole("banner").nextElementSibling).toBe(screen.getByRole("main")); // shell bar first, then main
+    expect(screen.getByRole("banner").nextElementSibling).toHaveClass("accent-rule"); // shell bar, its red rule, then main
+    expect(document.querySelector(".accent-rule").nextElementSibling).toBe(screen.getByRole("main"));
     expect(screen.getByRole("main").querySelector("[data-testid=banner]")).toBeNull(); // the simulation banner is gone (the modal replaced it)
     expect(screen.getByRole("banner")).toContainElement(screen.getByRole("heading", { level: 1 }));
     expect(screen.getByRole("banner")).toContainElement(screen.getByTestId("top-menu"));
-    expect(screen.getByRole("banner")).toContainElement(screen.getByRole("navigation", { name: "Lab sections" }));
-    expect(screen.getByTestId("mode-badge")).toHaveTextContent("Mock");
+    expect(screen.getByRole("banner")).toContainElement(document.querySelector(".shell-bar__nav"));
+    expect(screen.getByTestId("mode-mock")).toHaveAttribute("aria-pressed", "true");
     expect(nav().getAllByRole("link").filter((a) => a.getAttribute("aria-current") === "page")).toHaveLength(1);
     expect(screen.getByTestId("panel")).not.toBe(screen.getByRole("main"));
     expect(screen.getByRole("main")).toContainElement(screen.getByTestId("panel"));
+  });
+  it("closes the canonical phone sheet after a section is picked, leaving the chosen panel usable", async () => {
+    await ready();
+    await userEvent.click(screen.getByTestId("menu-button"));
+    const sheet = await screen.findByTestId("menu-sheet");
+    await userEvent.click(within(sheet).getByRole("link", { name: "USER_FEDERATION (3LO)" }));
+    expect(screen.queryByTestId("menu-sheet")).not.toBeInTheDocument();
+    expect(screen.getByTestId("three-lo-tab")).toBeInTheDocument();
+    expect(screen.getByTestId("menu-button")).toHaveAttribute("aria-expanded", "false");
+  });
+  it("keeps the industry picker in the phone sheet when the header control is hidden", async () => {
+    await ready();
+    await userEvent.click(screen.getByTestId("menu-button"));
+    const sheet = await screen.findByTestId("menu-sheet");
+    await userEvent.selectOptions(within(sheet).getByRole("combobox", { name: "Industry" }), "finance");
+    await waitFor(() => expect(screen.getByTestId("vertical-select")).toHaveValue("finance"));
+    expect(within(sheet).getByRole("combobox", { name: "Industry" })).toHaveValue("finance");
   });
   it("control and bidi characters are shown as visible escapes", () => {
     expect(visible("a" + String.fromCharCode(0x202e) + "b" + String.fromCharCode(7) + "c" + String.fromCharCode(0x200b) + "d" + String.fromCharCode(0x85) + "e")).toBe("a" + String.fromCharCode(92) + "u202eb" + String.fromCharCode(92) + "u0007c" + String.fromCharCode(92) + "u200bd" + String.fromCharCode(92) + "u0085e");
@@ -481,7 +594,7 @@ describe("release tabs: banner, mode and presenter", () => {
     expect(screen.getByTestId("release-banner")).toHaveTextContent(RELEASE_WORDS);
     expect(screen.getByTestId("release-banner")).toBeVisible();
     expect(screen.getByTestId("mode-modal")).toHaveTextContent(/^MOCK/);
-    expect(screen.getByTestId("mode-select")).toHaveValue("mock");
+    expect(screen.getByTestId("mode-mock")).toHaveAttribute("aria-pressed", "true");
     expect(await screen.findByTestId("obo-no-live")).toHaveTextContent("no Live engine");
   });
   it("the release banner stays in presenter mode, with the matching talk track and the why-it-matters line", async () => {
@@ -521,7 +634,7 @@ describe("render guard: changing the vertical on EVERY tab never blanks the page
       for (const v of ["health", "retail"]) {
         await pickVertical(v);
         expect(screen.getByTestId("mode-modal")).toBeVisible();
-        expect(screen.getByRole("navigation", { name: "Lab sections" })).toBeInTheDocument();
+        expect(document.querySelector(".shell-bar__nav")).toBeInTheDocument();
         expect(screen.queryByTestId("tab-crash")).toBeNull();
         await waitFor(() => expect(screen.getByTestId("panel").textContent.length).toBeGreaterThan(20));
         expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("AgentCore PingOne LAB");
@@ -534,7 +647,7 @@ describe("render guard: changing the vertical on EVERY tab never blanks the page
       override.obo = async (url) => (url === "/api/obo/evaluate" ? { ok: true, status: 200, json: async () => ({}) } : { ok: true, status: 200, json: async () => OBO_STORY }); // an answer with no result
       await ready(); await openTab("On-behalf-of");
       expect(await screen.findByTestId("tab-crash")).toHaveTextContent("could not be drawn");
-      expect(screen.getByTestId("mode-modal")).toBeVisible(); expect(screen.getByTestId("release-banner")).toBeVisible(); expect(screen.getByRole("navigation", { name: "Lab sections" })).toBeInTheDocument();
+      expect(screen.getByTestId("mode-modal")).toBeVisible(); expect(screen.getByTestId("release-banner")).toBeVisible(); expect(document.querySelector(".shell-bar__nav")).toBeInTheDocument();
       await openTab("M2M gate");
       expect(screen.queryByTestId("tab-crash")).toBeNull(); expect(await screen.findByTestId("verdict")).toBeInTheDocument();
       override.obo = undefined; await openTab("On-behalf-of");
@@ -629,7 +742,7 @@ describe("Real tab", () => {
     override.info = () => json({ source: "real", realAvailable: true, realReason: null, simulated: false });
     render(<App />);
     await screen.findByTestId("top-menu", {}, { timeout: 10000 });
-    expect(screen.getByTestId("mode-select")).toBeVisible();
-    await waitFor(() => expect(screen.getByTestId("mode-select")).toHaveValue("real"), { timeout: 10000 });
+    expect(screen.getByTestId("mode-seg")).toBeVisible();
+    await waitFor(() => expect(screen.getByTestId("mode-real")).toHaveAttribute("aria-pressed", "true"), { timeout: 10000 });
   });
 });

@@ -6,10 +6,10 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import DiagramTab from "./components/DiagramTab";
 import TalkTrack from "./components/TalkTrack";
 import RealRun from "./components/RealRun";
+import AgentRunTab from "./AgentRunTab";
 import { getJson, resetWorkspace, requestModeSwitch } from "./api";
 import { NO_LIVE, RELEASE_BANNER } from "./releaseText";
 import ModeModal from "./mode-modal/ModeModal.jsx";
-import ShelfLink from "./components/ShelfLink.jsx";
 import VerifyMark from "./components/VerifyMark.jsx";
 import TopMenu, { applyFontSize } from "./top-menu/TopMenu.jsx";
 import TalkTrackDialog from "./talk-track/TalkTrackDialog.jsx";
@@ -30,6 +30,7 @@ function initialTheme() {
 }
 
 export const TABS = [
+  { id: "agent", label: "Agent run" },
   { id: "gate", label: "M2M gate" },
   { id: "three-lo", label: "USER_FEDERATION (3LO)" },
   { id: "obo", label: "On-behalf-of" },
@@ -48,9 +49,10 @@ export const MODE_LINES = {
 
 const hashParts = () => {
   const h = window.location.hash.replace("#", "");
-  const m = /^scenario-([a-z0-9-]{1,40})$/.exec(h);
-  if (m) return { tab: "gate", scenario: m[1] };
-  return { tab: TABS.some((t) => t.id === h) ? h : "gate", scenario: null };
+  const m = /^scenario-([a-z0-9-]+)$/.exec(h);
+  // A malformed or unknown scenario link still opens the M2M gate's safe first case, as before the Agent tab was added.
+  if (h.startsWith("scenario-")) return { tab: "gate", scenario: m ? m[1] : null };
+  return { tab: TABS.some((t) => t.id === h) ? h : "agent", scenario: null };
 };
 
 export default function App() {
@@ -127,17 +129,21 @@ export default function App() {
     setResetMsg(ok ? "Reset: your workspace's evaluations are cleared, the modelled gateway is back as it was, and the diagram boxes are back in place." : "Reset failed on the server; the view was reset.");
   }, []);
 
+  const closeMenuOnTab = (event) => {
+    const link = event.target.closest(".sheet__nav a");
+    if (!link || !event.currentTarget.contains(link)) return;
+    const menu = event.currentTarget.querySelector('[data-testid="menu-button"]');
+    if (menu?.getAttribute("aria-expanded") === "true") menu.click();
+  };
+
   return (
     <div className={`app${presenter ? " app--presenter" : ""}`}>
-      <header className="shell-bar">
+      <header className="shell-bar" onClick={closeMenuOnTab}>
         <span className="shell-brand">
           <span className="shell-logo" aria-hidden="true">AC</span>
           <h1>AgentCore PingOne LAB</h1>
-          {info?.source === "real"
-            ? <span className="shell-badge shell-badge--real" data-testid="mode-badge">Real</span>
-            : <span className="shell-badge" data-testid="mode-badge">Mock</span>}
         </span>
-        <nav className="shell-nav" aria-label="Lab sections">
+        <nav className="shell-nav shell-bar__nav" aria-label="Lab sections">
           {TABS.map((t) => (
             <a key={t.id} href={`#${t.id}`} aria-current={tab === t.id ? "page" : undefined}
               onClick={(e) => { e.preventDefault(); select(t.id); }}>{t.label}</a>
@@ -153,11 +159,23 @@ export default function App() {
           help={{ onClick: () => setHelpOpen(true), title: "What this lab is, and what is simulated" }}
           version={info?.version || null}
           onReset={reset}
+          shelf
+          extra={<VerifyMark id="agentcore-pingone-demo-lab" />}
         >
-          <ShelfLink />
-          <VerifyMark id="agentcore-pingone-demo-lab" />
+          <nav className="sheet__nav" aria-label="Lab sections">
+            {TABS.map((t) => (
+              <a key={t.id} href={`#${t.id}`} aria-current={tab === t.id ? "page" : undefined}
+                onClick={(e) => { e.preventDefault(); select(t.id); }}>{t.label}</a>
+            ))}
+            <label className="sheet__vertical">Industry
+              <select aria-label="Industry" data-testid="sheet-vertical-select" value={vertical} onChange={(event) => setVertical(event.target.value)}>
+                {(story?.verticals || ["airlines"]).map((id) => <option key={id} value={id}>{id}</option>)}
+              </select>
+            </label>
+          </nav>
         </TopMenu>
       </header>
+      <div className="accent-rule" aria-hidden="true" />
       <main className="page">
         {error && <p className="app-error" role="alert">Could not load the lab ({error}). Is the server running?</p>}
         <p className="sr-only" role="status" aria-live="polite">{resetMsg}</p>
@@ -172,6 +190,7 @@ export default function App() {
                   {story.talkTrack.filter((t) => (tab === "gate" ? ["say-first", "m2m", "trap", "unverified"] : tab === "three-lo" ? ["three-lo", "three-lo-vs-m2m", "unverified"] : tab === "obo" ? ["obo", "why-obo"] : tab === "real" ? ["say-first", "real-m2m", "real-3lo", "real-contrast"] : ["m2m"]).includes(t.id)).map((t) => <p key={t.id}><strong>{t.title}.</strong> {t.say}</p>)}
                 </aside>
               )}
+              {tab === "agent" && <AgentRunTab key={vertical} story={story} resetSignal={resetSignal} onRun={setLastRun} />}
               {tab === "gate" && <ClaimGate key={vertical} story={story} resetSignal={resetSignal} requestedId={requested} onSelect={pickScenario} onRun={setLastRun} />}
               {tab === "three-lo" && <ThreeLo key={vertical} vertical={vertical} resetSignal={resetSignal} />}
               {tab === "obo" && <OnBehalfOf key={vertical} vertical={vertical} resetSignal={resetSignal} />}
