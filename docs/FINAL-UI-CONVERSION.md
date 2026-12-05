@@ -2,9 +2,9 @@
 
 Date: 2026-12-05
 Standard: `docs/specs/2026-11-29-final-ui-standard.md` @ `da1b968c1eb3b4824cc2a685fb261a6a5669a052`
-Branch: `final-ui/convert` · PR: to be opened after final review
+Branch: `final-ui/convert` · PR: **#41 open as draft** at application HEAD `6d4634f`
 Classification: agent run **chat** · business story **yes** · Story **no** · take **no**
-State at the end: **implementation and local verification complete; independent final review and GitHub CI pending**
+State at the end: **implementation, local verification and independent review complete; draft PR #41 published; fresh CI pending on the docs-only review-record correction**
 
 ## Source and divergence recheck
 
@@ -25,8 +25,8 @@ The final immutable comparison reports **91 files, zero mismatches**, with `comp
 - [x] **10 Documentation and registry:** README, project agent guidance and Help list all seven tabs and the three distinct talk-track surfaces; generated talk-track/content-pack output has no drift. Existing `docs/shelf-entry.json` and its catalog D114 are unchanged.
 - [x] **11 Tests and static checks:** commands/results below. No compatibility IDs were added; legacy scenario hashes remain supported, with malformed/unknown/long/hostile values falling back to the safe first M2M case.
 - [x] **Browser:** production Chromium at 1600/1440/1000/375/812, light and dark; seven-tab walk at 1600 and 375 in both themes. Empty/starter state, long content, phone controls and focus, allowed and denied outcomes, Present, Real-unavailable, diagram playback, Talk track and Reset inspected. Screenshots were read; zero page/console errors, zero document/header horizontal overflow. Axe has only the moderate shared `landmark-unique` finding described below; no serious/critical findings.
-- [ ] **Independent review:** first review found **1 P1, 8 P2 and 5 P3**. Dispositions below; exact-final-HEAD independent re-review **PENDING**. Review diff is outside the repo at `../review/conversion.diff`.
-- [ ] **Publication/CI:** DRAFT PR and fresh green GitHub CI **PENDING**. Do not merge. PR #6 remains untouched; whichever of that PR and this conversion lands second must resolve the `Json.jsx`/`main.jsx` overlap.
+- [x] **Independent review:** main-session independent review of application HEAD `6d4634fb767c393b63db4be3a01ccde149fe3ec0` is **COMPLETE: no P0–P2 and no application-code defects**. Canonical provenance is clean: only #913 TopMenu labels plus the intentional Json/runbook exceptions; later Shelf-fetching TopMenu code was not adopted. Seven-tab Agent-first/Sequence-default behavior, exactly three M2M hops with denial only on the final hop, dialog/Escape priority, compact/wide navigation, separate ShelfLink and the single phone verification mark were confirmed. One P3 documentation defect is corrected by this docs-only follow-up. **Review limitation:** read-only inspection, not fresh execution.
+- [x] **Publication/CI:** PR **#41 is open as draft** at application HEAD `6d4634f`; CI run **47580729370** was independently verified with all **five jobs green** at that SHA. Fresh CI is pending on this docs-only record correction. Do not merge; the PR awaits owner visual acceptance. PR #6 remains untouched; whichever of that PR and this conversion lands second must resolve the `Json.jsx`/`main.jsx` overlap.
 
 ## First-review dispositions
 
@@ -130,7 +130,7 @@ The final candidate gate is `../run-final-gate.sh`; successful result: `ALL CAND
 
 | Check | Evidence/result |
 |---|---|
-| `npm test` | **128/128 server, 598/598 web (30 files), 29/29 scripts**, zero failures; `../logs/final-all-tests-candidate.log` |
+| `npm test` | **128/128 server, 601/601 web (30 files), 29/29 scripts**, zero failures; `../logs/final-all-tests-candidate.log` |
 | `npm run build` | Vite production build, 689 modules, exit 0; size warning only; `../logs/final-build-candidate.log` |
 | `npm run doctor` | All Mock/offline/safety/scenario/vertical/diagram checks pass; isolated settings file absent; `../logs/final-doctor-candidate.log` |
 | `npm run talk-track` and `npm run content-pack` | Regenerated and validates; no generated-file drift afterward; `../logs/final-talk-track-candidate.log`, `../logs/final-content-candidate.log` |
