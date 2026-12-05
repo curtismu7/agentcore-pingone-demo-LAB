@@ -59,6 +59,16 @@ Independent review of `f7fe522e0c0f1d20480f9f6f6147086325e68133` found no P0–P
 
 The exact corrected HEAD must receive a fresh independent review before publication; the first clean verdict above does not approve any later fix. Test and browser totals in the final gate below supersede earlier candidate totals.
 
+### Compact-boundary review of `842f596`
+
+Independent review of `842f596f8dbd2d3fb385a401a5970447ece2c7a8` returned **NOT CLEAN: one P2, one P3**, with no P0/P1 (`../logs/independent-review-842f596.log`). Both findings are fixed only in lab-owned `app.css` and its repo regression:
+
+- **P2 no navigation at Large text around 640px:** the fixed 599px phone query replaces a second `37.4375rem` threshold that grew to 674px at the lab's 18px root font size. Navigation no longer disappears at 600–674px; the phone threshold does not move with text size.
+- **P3 exact 600px kept the basic flex header:** the compact grid begins at 600px, aligned with canonical `.hide-sm`/Menu behavior. Because pinned `.shell-bar` is itself the `shell` size container, its own responsive flex/grid/nav styling now uses viewport/iframe media (a size container cannot style itself); child Shelf/extra and canonical controls continue to follow their container queries. Chromium's exact-600px max-599 rounding is handled in the lab compact row: all desktop `.hide-sm` tools, Shelf and VerifyMark are restored and the redundant phone Menu is hidden. A real 599px iframe still uses Menu and its sheet.
+- **Browser-first failing evidence:** `../logs/review-842f596-breakpoint-failing-first.log`, `../logs/review-842f596-breakpoints-browser-failing-first.log`. The response `../compact-boundaries-final.mjs` passes **14 viewport/size/theme cells**, plus a genuine 599px iframe: 599px S/M/L phone layouts; 600px Medium grids with all controls; and 640/673/674px Large-text grids with seven wrapping links and an operable M2M destination. All report zero overflow and zero page/console errors. `../logs/compact-boundaries-final.log` and `../after/compact-boundaries/` are the passing receipts; representative light/dark screenshots were inspected. Fresh full flows and matrices after this remediation are `../logs/browser-after-final-11.log`, `../logs/flow-walk-final-11.log`, and `../logs/phone-keyboard-final.log`.
+
+The exact commit containing this remediation requires another independent review; `842f596` remains unpublished.
+
 ### Native-dialog and phone-Shelf review of `8c67be4`
 
 Independent review of `8c67be47478bbf769f5b00a01d5031c31155e3bb` returned **NOT CLEAN: two P3s**, with no P0–P2 (`../logs/independent-review-8c67be4.log`). Both reproductions are remediated in lab-owned `App.jsx` and `app.css`:
@@ -86,7 +96,7 @@ The final candidate gate is `../run-final-gate.sh`; successful result: `ALL CAND
 
 | Check | Evidence/result |
 |---|---|
-| `npm test` | **128/128 server, 596/596 web (30 files), 26/26 scripts**, zero failures; `../logs/final-all-tests-candidate.log` |
+| `npm test` | **128/128 server, 596/596 web (30 files), 27/27 scripts**, zero failures; `../logs/final-all-tests-candidate.log` |
 | `npm run build` | Vite production build, 689 modules, exit 0; size warning only; `../logs/final-build-candidate.log` |
 | `npm run doctor` | All Mock/offline/safety/scenario/vertical/diagram checks pass; isolated settings file absent; `../logs/final-doctor-candidate.log` |
 | `npm run talk-track` and `npm run content-pack` | Regenerated and validates; no generated-file drift afterward; `../logs/final-talk-track-candidate.log`, `../logs/final-content-candidate.log` |
@@ -95,8 +105,8 @@ The final candidate gate is `../run-final-gate.sh`; successful result: `ALL CAND
 | Stylesheet + Rule 24 | `STANDALONE_UI_CANONICAL=../isolated/standalone-ui-canonical.css RULE24_STRICT=1 bash scripts/check-ui-standard.sh`: canonical and pin both OK; `../logs/final-ui-standard-candidate.log` |
 | UI patterns | `check-ui-patterns.mjs --root .. --app agentcore-pingone-demo-LAB --canonical ../isolated/standalone-ui-canonical.css`: **7 pages: 7 clean, 0 with drift; 6 enforced, 0 failing**; advisory T5 rows only; `../logs/final-ui-patterns-candidate.log` |
 | Shelf + attribution | Shelf OK; 0 tracked credits and 0 post-rule commit credits; `../logs/final-shelf-candidate.log`, `../logs/final-attribution-candidate.log` |
-| Agent matrix | Ten viewport/theme cells: no page errors, console errors, document overflow or serious/critical axe findings; `../logs/browser-after-final-10.log`, `../after/` |
-| Full flow walk | Four desktop/phone light/dark cells cover all seven tabs, phone pointer tool toggling and Reset: no page/console errors or overflow; `../logs/flow-walk-final-10.log`, `../after/flow-walk/` |
+| Agent matrix | Ten viewport/theme cells: no page errors, console errors, document overflow or serious/critical axe findings; `../logs/browser-after-final-11.log`, `../after/` |
+| Full flow walk | Four desktop/phone light/dark cells cover all seven tabs, phone pointer tool toggling and Reset: no page/console errors or overflow; `../logs/flow-walk-final-11.log`, `../after/flow-walk/` |
 | Phone keyboard/focus | Light/dark desktop/phone Escape, Enter activation and dialog close transitions restore their proper visible control; screenshots inspected; `../logs/phone-keyboard-final.log`, `../after/phone-keyboard/` |
 
 Browser spot screenshots inspected include `../after/agent-run-light-1000.png`, `../after/agent-run-light-375.png`, `../after/agent-run-dark-1600.png`, and the full-flow light/dark gate, 3LO, OBO, Real, diagram and Talk-track images. Phone selection returns focus to Menu; header tool focus survives the walk.

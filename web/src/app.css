@@ -30,20 +30,29 @@ html { font-size: var(--fs, 16px); }
   .shell-bar .seg button { padding-inline: 7px; }
   .shell-bar .tbtn.tbtn--squeeze, .shell-bar .tbtn.tbtn--icon { padding-inline: 7px; }
 }
-@container shell (max-width: 599px) or (max-width: 37.4375rem) {
+@container shell (max-width: 599px) {
   /* The phone keeps every interactive tool in its sheet. The optional, noninteractive shelf verification badge has
      its own copy there; its desktop badge does not consume the remaining bar width. */
   .shell-bar .top-menu__row > .top-menu__extra,
   .shell-bar .top-menu__row > .shelf-link { display: none; }
-  .shell-bar { flex-wrap: nowrap; min-height: 56px; padding-block: 4px; }
-  .shell-bar .shell-nav { display: none; }
   .shell-bar .shell-brand { flex: 1 1 auto; }
   .shell-bar .shell-brand h1 { overflow-wrap: anywhere; }
 }
 /* The compact header uses three orderly rows: brand, tools, then a complete, wrapping tab strip.
-   No overlapping reserve or horizontal tab clipping. Canonical TopMenu thresholds stay unchanged. */
-@media (min-width: 601px) and (max-width: 1199px) {
+   No overlapping reserve or horizontal tab clipping. Canonical TopMenu thresholds stay unchanged.
+   The shared header is its own size container, so a container cannot style itself: this full-bleed
+   shell uses the viewport/iframe width here. Its child query above tracks embedded widths too. */
+@media (max-width: 599px) {
+  .shell-bar { flex-wrap: nowrap; min-height: 56px; padding-block: 4px; }
+  .shell-bar .shell-nav { display: none; }
+}
+@media (min-width: 600px) and (max-width: 1199px) {
   .shell-bar { display: grid; grid-template-columns: 1fr; gap: 4px; }
+  /* Chromium's exact-600px container rounding can retain the max-599 phone controls; desktop owns this row. */
+  .shell-bar .top-menu__row > .hide-sm { display: inline-flex; }
+  .shell-bar .top-menu__row > .shell__menu { display: none; }
+  .shell-bar .top-menu__row > .top-menu__extra { display: inline-flex; }
+  .shell-bar .top-menu__row > .shelf-link { display: inline-flex; }
   .shell-bar .shell-brand { grid-row: 1; }
   .shell-bar .shell-right { grid-row: 2; justify-self: end; }
   .shell-bar .shell-nav { grid-row: 3; width: 100%; overflow-x: visible; flex-wrap: wrap; }

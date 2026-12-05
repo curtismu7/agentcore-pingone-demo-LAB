@@ -24,10 +24,17 @@ test('TopMenu is the fixed snapshot plus only #913 text-size names; later Shelf 
   assert.doesNotMatch(topMenu, /\bshelfHref\b|\bfetchedShelf\b|\baskShelf\b/);
 });
 
-test('the desktop ShelfLink duplicate in the shared row is hidden below 600px, with the sheet copy retained', () => {
+test('the desktop ShelfLink duplicate in the shared row is hidden below the fixed 599px query, with navigation retained at Large text', () => {
   const css = read('web/src/app.css');
   assert.match(css, /\.shell-bar \.top-menu__row > \.sheet__nav\s*\{[^}]*display:\s*none/);
-  assert.match(css, /@container shell \(max-width: 599px\) or \(max-width: 37\.4375rem\)\s*\{[\s\S]*?\.top-menu__row\s*>\s*\.top-menu__extra,\s*[^\n{]*\.top-menu__row\s*>\s*\.shelf-link\s*\{\s*display:\s*none/);
+  assert.match(css, /@container shell \(max-width: 599px\)\s*\{[\s\S]*?\.top-menu__row\s*>\s*\.top-menu__extra,\s*[^\n{]*\.top-menu__row\s*>\s*\.shelf-link\s*\{\s*display:\s*none/);
+  assert.doesNotMatch(css, /37\.4375rem/, 'a rem container threshold moves when Large text changes the root font size');
+});
+
+test('the compact self-styled header stays outside its own container query and begins at 600px', () => {
+  const css = read('web/src/app.css');
+  assert.match(css, /@media \(min-width: 600px\) and \(max-width: 1199px\)\s*\{[^}]*\.shell-bar\s*\{[^}]*display:\s*grid/);
+  assert.match(css, /@media \(max-width: 599px\)\s*\{[^}]*\.shell-bar\s*\{[^}]*flex-wrap:\s*nowrap/);
 });
 
 test('the shelf entry is valid and portable: relative composeFile, loopback url, health path, catalog id D114, no hosted fields', () => {
