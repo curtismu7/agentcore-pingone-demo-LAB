@@ -714,7 +714,7 @@ describe("accessibility structure and display safety", () => {
   it("uses the existing ShelfLink integration in the shared header and phone sheet, without TopMenu's later shelf prop", async () => {
     override.shelf = async () => json({ shelfUrl: "https://shelf.example.invalid" });
     await ready();
-    expect(await document.querySelector(".top-menu__row").querySelector(".shelf-link")).not.toBeNull();
+    await waitFor(() => expect(document.querySelector(".top-menu__row > .shelf-link")).not.toBeNull());
     await userEvent.click(screen.getByTestId("menu-button"));
     expect(await within(await screen.findByTestId("menu-sheet")).findByRole("link", { name: "Shelf" })).toBeInTheDocument();
     expect(screen.getByTestId("top-menu").querySelector("[data-testid=shelf-link]")).toBeNull();
@@ -773,6 +773,23 @@ describe("accessibility structure and display safety", () => {
     await waitFor(() => expect(screen.queryByTestId("talk-track-dialog")).not.toBeInTheDocument());
     expect(screen.getByTestId("menu-button")).toHaveAttribute("aria-expanded", "false");
     expect(screen.getByTestId("menu-button")).toHaveFocus();
+  });
+  it("Escape closes native Release Notes, not a phone sheet reopened behind its backdrop", async () => {
+    override.info = async () => json({ source: "mock", realAvailable: false, version: "0.1.0" });
+    await ready();
+    await dismiss();
+    const menu = screen.getByTestId("menu-button");
+    const visibleMenu = vi.spyOn(menu, "getClientRects").mockReturnValue([{}]);
+    await userEvent.click(menu);
+    await userEvent.click(within(await screen.findByTestId("menu-sheet")).getByRole("button", { name: "0.1.0", exact: true }));
+    await screen.findByTestId("release-notes");
+    await userEvent.click(menu);
+    await screen.findByTestId("menu-sheet");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByTestId("release-notes")).not.toBeInTheDocument());
+    expect(screen.getByTestId("menu-sheet")).toBeInTheDocument();
+    expect(menu).toHaveFocus();
+    visibleMenu.mockRestore();
   });
   it("desktop version Escape leaves focus on the version control rather than the hidden phone Menu", async () => {
     override.info = async () => json({ source: "mock", realAvailable: false, version: "0.1.0" });

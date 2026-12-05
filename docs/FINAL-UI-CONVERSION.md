@@ -15,7 +15,7 @@ The final immutable comparison reports **92 files, zero mismatches**, with `comp
 ## Definition of done
 
 - [x] **2 Palette and shared packages:** canonical stylesheet at the fixed snapshot; package and stylesheet pins regenerated; comparisons above pass. Shared `main` has moved since the fixed snapshot and is not this conversion's oracle.
-- [x] **3 Header:** shared TopMenu with one View menu, current test IDs, Shelf link and phone menu. `check-shelf-link.mjs` reports `OK agentcore-pingone-demo-LAB` (link, route and compose). The isolated build has no Shelf URL, so canonical TopMenu correctly omits both the Shelf link and verification badge; a configured Shelf has one desktop badge and a separate phone-sheet badge, asserted by tests.
+- [x] **3 Header:** shared TopMenu with one View menu, current test IDs, Shelf link and phone menu. `check-shelf-link.mjs` reports `OK agentcore-pingone-demo-LAB` (link, route and compose). The isolated build has no Shelf URL, so the lab's ShelfLink correctly omits both the Shelf link and verification badge; a configured Shelf has one desktop badge and a separate phone-sheet badge, asserted by tests.
 - [x] **4 Mode modal:** canonical ModeModal says MOCK or REAL according to `/api/info`, not a generic simulation banner. The isolated production server reports `source: "mock", realAvailable: false`; Real stays disabled and was not invoked.
 - [x] **5 Agent run:** first/default tab remains a chat over the five existing M2M cases; Sequence default, Flow not offered. Only the three recorded in-process M2M hops enter canonical evidence, with legacy opaque request/response panes retained. Unknown input sends no request; 3LO/OBO get no invented evidence adapter. Final-hop-only denial and lab-owned, not live-gateway, hop teaching are covered by server tests.
 - [x] **6 Story:** N/A — this lab has neither Story mode nor a video take.
@@ -59,6 +59,16 @@ Independent review of `f7fe522e0c0f1d20480f9f6f6147086325e68133` found no P0–P
 
 The exact corrected HEAD must receive a fresh independent review before publication; the first clean verdict above does not approve any later fix. Test and browser totals in the final gate below supersede earlier candidate totals.
 
+### Native-dialog and phone-Shelf review of `8c67be4`
+
+Independent review of `8c67be47478bbf769f5b00a01d5031c31155e3bb` returned **NOT CLEAN: two P3s**, with no P0–P2 (`../logs/independent-review-8c67be4.log`). Both reproductions are remediated in lab-owned `App.jsx` and `app.css`:
+
+- **P3 native Release Notes loses Escape to its hidden sheet:** the dialog-priority selector now also recognizes `dialog[open]`. The pinned ReleaseNotes component is unchanged. The unit regression closes native Release Notes while retaining a sheet reopened beneath it; production Chromium performs the exact keyboard path through Menu in both themes.
+- **P3 ShelfLink duplicates into the compact-phone bar:** below 600px the direct row ShelfLink is hidden alongside the other desktop tools, while its separate phone-sheet child stays visible. Test-only failing-first receipts are `../logs/review-8c67be4-findings-failing-first.log` and `../logs/shelf-phone-css-failing-first.log`. With a locally mocked Shelf response, production Chromium measures a header no taller than 64px, **zero visible bar Shelf links and exactly one visible sheet Shelf link** in light and dark. No Real/tenant network was used.
+- **Pre-existing desktop child order:** the restored ShelfLink remains after Reset in the desktop row, exactly where `main` and the approved `<ShelfLink/>` restoration place it. That inherited position is preserved rather than the separately approved integration being redesigned for a secondary ordering observation. Canonical TopMenu, ShelfLink and every other pinned component are unchanged; compact reachability is fixed above.
+
+Focused App regressions are **71/71** in `../logs/review-8c67be4-app-green.log`. The final native-dialog/Shelf Chromium receipts are `../logs/phone-keyboard-final.log` and `../after/phone-keyboard/`; ten-cell and seven-tab refreshes after these fixes are `../logs/browser-after-final-10.log` and `../logs/flow-walk-final-10.log`. This remediation invalidated the reviewed `8c67be4`; the subsequent exact commit still requires a clean independent re-review.
+
 ### Provenance and dialog-layer review of `cab3112`
 
 Independent review of `cab31124eb562218fb15738834fad5865abe47c9` returned **NOT CLEAN: one P2, two conversion P3s and one pre-existing P3**, with no P0/P1 (`../logs/independent-review-cab3112.log`; full report `/Users/cmuir/.claude/plans/you-are-a-fresh-kind-riddle-of-b4172ab0-dd64-4bd8-afc5-1bb64a5dae90.md`). The following scoped remediation now requires a new exact-HEAD review:
@@ -76,7 +86,7 @@ The final candidate gate is `../run-final-gate.sh`; successful result: `ALL CAND
 
 | Check | Evidence/result |
 |---|---|
-| `npm test` | **128/128 server, 595/595 web (30 files), 25/25 scripts**, zero failures; `../logs/final-all-tests-candidate.log` |
+| `npm test` | **128/128 server, 596/596 web (30 files), 26/26 scripts**, zero failures; `../logs/final-all-tests-candidate.log` |
 | `npm run build` | Vite production build, 689 modules, exit 0; size warning only; `../logs/final-build-candidate.log` |
 | `npm run doctor` | All Mock/offline/safety/scenario/vertical/diagram checks pass; isolated settings file absent; `../logs/final-doctor-candidate.log` |
 | `npm run talk-track` and `npm run content-pack` | Regenerated and validates; no generated-file drift afterward; `../logs/final-talk-track-candidate.log`, `../logs/final-content-candidate.log` |
@@ -85,8 +95,8 @@ The final candidate gate is `../run-final-gate.sh`; successful result: `ALL CAND
 | Stylesheet + Rule 24 | `STANDALONE_UI_CANONICAL=../isolated/standalone-ui-canonical.css RULE24_STRICT=1 bash scripts/check-ui-standard.sh`: canonical and pin both OK; `../logs/final-ui-standard-candidate.log` |
 | UI patterns | `check-ui-patterns.mjs --root .. --app agentcore-pingone-demo-LAB --canonical ../isolated/standalone-ui-canonical.css`: **7 pages: 7 clean, 0 with drift; 6 enforced, 0 failing**; advisory T5 rows only; `../logs/final-ui-patterns-candidate.log` |
 | Shelf + attribution | Shelf OK; 0 tracked credits and 0 post-rule commit credits; `../logs/final-shelf-candidate.log`, `../logs/final-attribution-candidate.log` |
-| Agent matrix | Ten viewport/theme cells: no page errors, console errors, document overflow or serious/critical axe findings; `../logs/browser-after-final-9.log`, `../after/` |
-| Full flow walk | Four desktop/phone light/dark cells cover all seven tabs, phone pointer tool toggling and Reset: no page/console errors or overflow; `../logs/flow-walk-final-9.log`, `../after/flow-walk/` |
+| Agent matrix | Ten viewport/theme cells: no page errors, console errors, document overflow or serious/critical axe findings; `../logs/browser-after-final-10.log`, `../after/` |
+| Full flow walk | Four desktop/phone light/dark cells cover all seven tabs, phone pointer tool toggling and Reset: no page/console errors or overflow; `../logs/flow-walk-final-10.log`, `../after/flow-walk/` |
 | Phone keyboard/focus | Light/dark desktop/phone Escape, Enter activation and dialog close transitions restore their proper visible control; screenshots inspected; `../logs/phone-keyboard-final.log`, `../after/phone-keyboard/` |
 
 Browser spot screenshots inspected include `../after/agent-run-light-1000.png`, `../after/agent-run-light-375.png`, `../after/agent-run-dark-1600.png`, and the full-flow light/dark gate, 3LO, OBO, Real, diagram and Talk-track images. Phone selection returns focus to Menu; header tool focus survives the walk.

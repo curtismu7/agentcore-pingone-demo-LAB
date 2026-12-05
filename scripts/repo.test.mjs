@@ -24,6 +24,12 @@ test('TopMenu is the fixed snapshot plus only #913 text-size names; later Shelf 
   assert.doesNotMatch(topMenu, /\bshelfHref\b|\bfetchedShelf\b|\baskShelf\b/);
 });
 
+test('the desktop ShelfLink duplicate in the shared row is hidden below 600px, with the sheet copy retained', () => {
+  const css = read('web/src/app.css');
+  assert.match(css, /\.shell-bar \.top-menu__row > \.sheet__nav\s*\{[^}]*display:\s*none/);
+  assert.match(css, /@container shell \(max-width: 599px\) or \(max-width: 37\.4375rem\)\s*\{[\s\S]*?\.top-menu__row\s*>\s*\.top-menu__extra,\s*[^\n{]*\.top-menu__row\s*>\s*\.shelf-link\s*\{\s*display:\s*none/);
+});
+
 test('the shelf entry is valid and portable: relative composeFile, loopback url, health path, catalog id D114, no hosted fields', () => {
   const e = JSON.parse(read('docs/shelf-entry.json')).demos[0];
   assert.equal(e.id, 'agentcore-pingone-demo-lab');

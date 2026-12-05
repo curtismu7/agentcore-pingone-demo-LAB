@@ -116,7 +116,7 @@ export default function App() {
       const menu = menuButton();
       // A rotated/resized desktop header can retain a stale phone sheet, but its hidden Menu cannot own keys.
       if (menu?.getAttribute("aria-expanded") !== "true" || !menu.getClientRects().length) return;
-      const dialogs = [...document.querySelectorAll('[role="dialog"], [aria-modal="true"]')];
+      const dialogs = [...document.querySelectorAll('dialog[open], [role="dialog"], [aria-modal="true"]')];
       if (dialogs.length) {
         // Talk-track is intentionally non-modal and normally closes only from its own focus. If Menu reopened a
         // sheet underneath it, close that panel instead of trapping the top dialog behind the lower sheet.
