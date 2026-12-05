@@ -232,7 +232,7 @@ export default function App() {
                 {(story?.verticals || ["airlines"]).map((id) => <option key={id} value={id}>{id}</option>)}
               </select>
             </label>
-            <VerifyMark id="agentcore-pingone-demo-lab" className="sheet__verify" />
+            {/* The one header VerifyMark serves the sheet too; do not mount a second shelf request here. */}
           </nav>
           <ShelfLink />
         </TopMenu>
@@ -252,8 +252,8 @@ export default function App() {
                   {story.talkTrack.filter((t) => (tab === "agent" || tab === "gate" ? ["say-first", "m2m", "trap", "unverified"] : tab === "three-lo" ? ["three-lo", "three-lo-vs-m2m", "unverified"] : tab === "obo" ? ["obo", "why-obo"] : tab === "real" ? ["say-first", "real-m2m", "real-3lo", "real-contrast"] : ["m2m"]).includes(t.id)).map((t) => <p key={t.id}><strong>{t.title}.</strong> {t.say}</p>)}
                 </aside>
               )}
-              {tab === "agent" && <AgentRunTab key={vertical} story={story} resetSignal={resetSignal} onRun={setLastRun} />}
-              {tab === "gate" && <ClaimGate key={vertical} story={story} resetSignal={resetSignal} requestedId={requested} onSelect={pickScenario} onRun={setLastRun} />}
+              {tab === "agent" && <AgentRunTab key={vertical} story={story} vertical={vertical} resetSignal={resetSignal} onRun={setLastRun} />}
+              {tab === "gate" && <ClaimGate key={vertical} story={story} vertical={vertical} resetSignal={resetSignal} requestedId={requested} onSelect={pickScenario} onRun={setLastRun} />}
               {tab === "three-lo" && <ThreeLo key={vertical} vertical={vertical} resetSignal={resetSignal} />}
               {tab === "obo" && <OnBehalfOf key={vertical} vertical={vertical} resetSignal={resetSignal} />}
               {tab === "real" && <RealRun info={info} />}

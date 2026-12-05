@@ -20,7 +20,11 @@ test('the shipped stylesheet is the file the UI checker guards, and documentatio
   assert.equal(read('scripts/check-ui-standard.sh').includes('copy_rel="web/src/styles/standalone-ui.css"'), true);
   assert.equal(read('web/src/styles/standalone-ui.css'), read('web/src/standalone-ui.css'));
   assert.ok(!fs.existsSync(path.join(root, 'web/src/mode-modal/ROLLOUT.md')), 'an operator rollout runbook is not part of the public runtime');
-  assert.doesNotMatch(read('docs/FINAL-UI-CONVERSION.md'), /\/Users\/|\.claude\/plans/);
+  const docs = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const file = path.join(dir, entry.name);
+    return entry.isDirectory() ? docs(file) : entry.name.endsWith('.md') ? [file] : [];
+  });
+  for (const file of docs(path.join(root, 'docs'))) assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /\/Users\/|\.claude\/plans/, path.relative(root, file));
 });
 
 test('TopMenu is the fixed snapshot plus only #913 text-size names; later Shelf fetching stays excluded', () => {

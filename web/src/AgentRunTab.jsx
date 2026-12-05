@@ -32,7 +32,7 @@ export const replyOf = (result, scenario) => {
   };
 };
 
-export default function AgentRunTab({ story, resetSignal = 0, onRun }) {
+export default function AgentRunTab({ story, vertical = "airlines", resetSignal = 0, onRun }) {
   const scenarios = story?.scenarios || [];
   const [run, setRun] = useState({ hops: [], key: 0, result: null, scenario: null, turns: [] });
   const [selected, setSelected] = useState(null);
@@ -43,11 +43,15 @@ export default function AgentRunTab({ story, resetSignal = 0, onRun }) {
   const requestSeq = useRef(0);
   const turnSeq = useRef(0);
   const alive = useRef(true);
+  const previousReset = useRef({ resetSignal, story });
   useEffect(() => () => { alive.current = false; requestSeq.current += 1; }, []);
   const reply = live.done && run.reply ? run.reply : null;
 
   useEffect(() => { setSelected(live.last?.n ?? null); }, [live.revealed, run.key]);
   useEffect(() => {
+    const previous = previousReset.current;
+    previousReset.current = { resetSignal, story };
+    if (previous.resetSignal === resetSignal && previous.story === story) return; // mounting is not a workspace Reset
     requestSeq.current += 1;
     setRun({ hops: [], key: 0, result: null, reply: null, scenario: null, turns: [] });
     setSelected(null);
@@ -73,7 +77,7 @@ export default function AgentRunTab({ story, resetSignal = 0, onRun }) {
     setRun((old) => ({ ...old, hops: [], key: old.key + 1, result: null, reply: null, scenario: null, turnId: null,
       turns: [...old.turns, { id, you: words, working: true }] }));
     let result;
-    try { result = await evaluate({ scenario: scenario.id }); }
+    try { result = await evaluate({ scenario: scenario.id }, vertical); }
     catch (error) {
       if (!alive.current || mine !== requestSeq.current) return;
       const failure = { ok: false, body: { detail: `The mock engine could not be reached (${error?.message || "network error"}). No decision was made. Try the prompt again.` } };

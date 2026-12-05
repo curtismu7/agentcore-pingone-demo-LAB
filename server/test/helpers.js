@@ -38,8 +38,12 @@ export async function call(url, method, path, body, { ws = 'default', headers = 
 // reads process.env.STANDALONE_ENV; point it at an existing-but-empty file - a nonexistent path falls
 // through to the shared file by design. Idempotent; call at module top of any test that asserts the
 // mock default.
+let isolatedDirectory;
 export function isolateSharedEnv() {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'apd-empty-env-'));
-  process.env.STANDALONE_ENV = path.join(directory, 'empty.env');
+  if (!isolatedDirectory) {
+    isolatedDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'apd-empty-env-'));
+    process.once('exit', () => fs.rmSync(isolatedDirectory, { recursive: true, force: true }));
+  }
+  process.env.STANDALONE_ENV = path.join(isolatedDirectory, 'empty.env');
   fs.writeFileSync(process.env.STANDALONE_ENV, '', { mode: 0o600 });
 }

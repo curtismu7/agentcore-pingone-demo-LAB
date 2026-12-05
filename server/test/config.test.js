@@ -21,7 +21,7 @@ test('Real is only available when the owner opts in (APD_REAL_ENGINE=1 plus AWS 
   // isolate from the shared settings file: the owner's ~/Development/.env may legitimately carry the real settings.
   // loadSharedEnv reads process.env.STANDALONE_ENV, so point it at an existing empty file for this test.
   const savedShared = process.env.STANDALONE_ENV;
-  isolateSharedEnv(); // reassert the existing empty file for this isolated block
+  isolateSharedEnv(); // idempotent: reassert the one existing empty file for this isolated block
   try {
     assert.equal(realConfigured({}), false);
     assert.equal(realConfigured({ APD_REAL_ENGINE: '1' }), false, 'the engine flag alone is not enough');

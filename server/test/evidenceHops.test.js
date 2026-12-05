@@ -38,6 +38,8 @@ test('every M2M evaluation adds valid demo-hop/1 evidence for exactly the three 
         assert.equal(hop.spec.none, true);
         assert.match(hop.spec.why, /lab|mock|in-process|recorded/i);
         assert.ok(!/signature|audience|expiry|introspect|XACML|RFC 6750|RFC 9068/i.test(JSON.stringify(hop.spec)), `${scenario.id}, hop ${index + 1} overclaims external checks`);
+        const catalogFacts = new Set(Object.values(catalog.kinds).flatMap((entry) => entry.fact ? [entry.fact] : []));
+        assert.ok(!catalogFacts.has(hop.fact), `${scenario.id}, hop ${index + 1} must use the lab's recorded in-process fact, not a live-gateway catalog fact`);
       }
     }
   });

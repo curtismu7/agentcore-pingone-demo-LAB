@@ -98,7 +98,7 @@ function mockFetch() {
     if (url.startsWith("/api/diagram")) return json(DIAGRAM);
     if (url.startsWith("/api/obo")) { if (override.obo) return override.obo(url, opts); return url === "/api/obo/evaluate" ? json(oboRun(JSON.parse(opts.body).scenario, JSON.parse(opts.body))) : json(OBO_STORY); }
     if (url === "/api/reset") return json({ reset: "ok" });
-    if (url === "/api/evaluate") {
+    if (url.startsWith("/api/evaluate")) {
       if (override.evalError) return json({ error: "too_deep", detail: "nesting deeper than 6" }, 400);
       if (override.evalNetwork) return Promise.reject(new TypeError("fetch failed"));
       if (override.evaluate) return override.evaluate(url, opts);
@@ -177,8 +177,9 @@ describe("canonical Agent run chat", () => {
     expect(screen.getByTestId("agent-status")).toHaveTextContent("Done");
     expect(screen.getByTestId("verdict-banner")).toHaveTextContent("ALLOWED");
     expect(screen.getByTestId("turn-governance")).toHaveTextContent("Simulated check");
-    expect(calls.filter((c) => c.url === "/api/evaluate")).toHaveLength(1);
-    expect(JSON.parse(calls.find((c) => c.url === "/api/evaluate").opts.body)).toEqual({ scenario: "allowed" });
+    expect(calls.filter((c) => c.url.startsWith("/api/evaluate"))).toHaveLength(1);
+    expect(calls.find((c) => c.url.startsWith("/api/evaluate")).url).toBe("/api/evaluate?vertical=airlines");
+    expect(JSON.parse(calls.find((c) => c.url.startsWith("/api/evaluate")).opts.body)).toEqual({ scenario: "allowed" });
     expect(screen.getByTestId("evidence-count")).toHaveTextContent("3 of 3 hops");
     fireEvent.click(screen.getByTestId("evtab-reel"));
     expect(screen.getByLabelText("Movie reel", { selector: "div" })).toBeVisible();
@@ -195,18 +196,18 @@ describe("canonical Agent run chat", () => {
     await userEvent.click(screen.getByTestId("wtt-select"));
     await userEvent.selectOptions(screen.getByTestId("wtt-select"), "allowed");
     await screen.findByTestId("verdict-banner");
-    expect(calls.filter((c) => c.url === "/api/evaluate")).toHaveLength(1);
+    expect(calls.filter((c) => c.url.startsWith("/api/evaluate"))).toHaveLength(1);
     const chip = screen.getAllByRole("button").find((el) => el.textContent === "Run denied: act emitted as the text \"{}\"");
     await userEvent.click(chip);
-    await waitFor(() => expect(calls.filter((c) => c.url === "/api/evaluate")).toHaveLength(2));
+    await waitFor(() => expect(calls.filter((c) => c.url.startsWith("/api/evaluate"))).toHaveLength(2));
     await waitFor(() => expect(screen.getByTestId("verdict-banner")).toHaveTextContent("REFUSED"));
     expect(screen.getByTestId("agent-status")).toHaveTextContent("Refused");
-    expect(calls.filter((c) => c.url === "/api/evaluate")).toHaveLength(2);
+    expect(calls.filter((c) => c.url.startsWith("/api/evaluate"))).toHaveLength(2);
     expect(window.location.hash).toBe("");
     await userEvent.type(screen.getByTestId("composer-input"), "please change a real tenant");
     await userEvent.click(screen.getByTestId("composer-send"));
     await screen.findByText(/I can only run the listed M2M scenarios/);
-    expect(calls.filter((c) => c.url === "/api/evaluate")).toHaveLength(2);
+    expect(calls.filter((c) => c.url.startsWith("/api/evaluate"))).toHaveLength(2);
     expect(screen.getByTestId("agent-status")).toHaveTextContent("Ready");
     await userEvent.click(screen.getByTestId("save-run"));
     expect(saveRun).toHaveBeenCalledTimes(1);
@@ -263,6 +264,16 @@ describe("canonical Agent run chat", () => {
     expect(screen.queryByText(/Both match\./)).toBeNull();
     expect(screen.queryByTestId("turn-answer-text")).toBeNull();
     expect(screen.getByTestId("agent-status")).toHaveTextContent("Ready");
+  });
+
+  it("opening Agent run preserves the M2M gate's shared Diagram run until a real Reset", async () => {
+    await ready(); // the gate has completed its initial scenario
+    await userEvent.click(nav().getByRole("link", { name: "Agent run" }));
+    await screen.findByTestId("agent-run");
+    await userEvent.click(nav().getByRole("link", { name: "Diagram" }));
+    fireEvent.click((await screen.findByText("Agent (AgentCore Runtime)")).closest(".react-flow__node"));
+    expect(document.querySelector(".react-flow").textContent).toContain("hop 1");
+    expect(document.querySelectorAll(".dk-call").length).toBeGreaterThan(0);
   });
 
   it("Reset clears the shared Diagram run and the act-text chat and verdict share one reply; unknown turn ids stay unique", async () => {
@@ -330,7 +341,7 @@ describe("shell", () => {
     expect(screen.getByTestId("mode-modal")).toHaveAttribute("data-mode", "mock");
     expect(screen.getByTestId("mode-modal")).toHaveTextContent(/^MOCK.*simulated.*Nothing here calls a real gateway, identity provider, AWS account or tenant\./);
     expect(screen.getByTestId("mode-mock")).toHaveAttribute("aria-pressed", "true");
-    const ev = calls.find((c) => c.url === "/api/evaluate");
+    const ev = calls.find((c) => c.url.startsWith("/api/evaluate"));
     expect(ev.opts.headers["x-workspace"]).toMatch(/^[a-z0-9-]{1,40}$/);
   });
   it("Reset calls /api/reset", async () => {
@@ -364,7 +375,24 @@ describe("Mock | Real toggle (every page, rule 19)", () => {
     await ready();
     await userEvent.click(screen.getByTestId("mode-mock"));
     await waitFor(() => expect(calls.some((c) => c.url === "/api/mode" && JSON.parse(c.opts.body).source === "mock")).toBe(true));
-    await waitFor(() => expect(calls.some((c) => c.url === "/api/evaluate" && c.url === "/api/mode" ? false : c.url === "/api/evaluate" && calls.indexOf(c) > calls.findIndex((x) => x.url === "/api/mode"))).toBe(true));
+    await waitFor(() => expect(calls.some((c) => c.url.startsWith("/api/evaluate") && calls.indexOf(c) > calls.findIndex((x) => x.url === "/api/mode"))).toBe(true));
+  });
+});
+
+describe("industry pack propagation", () => {
+  it("Agent run and M2M gate evaluate the selected retail pack, including custom tokens", async () => {
+    render(<App />);
+    await screen.findByTestId("agent-run");
+    await userEvent.selectOptions(screen.getByTestId("vertical-select"), "retail");
+    await waitFor(() => expect(calls.some((c) => c.url === "/api/scenarios?vertical=retail")).toBe(true));
+    await userEvent.click(screen.getByRole("button", { name: "Run allowed: act.sub matches", exact: true }));
+    await screen.findByTestId("verdict-banner");
+    expect(calls.some((c) => c.url === "/api/evaluate?vertical=retail")).toBe(true);
+    await userEvent.click(nav().getByRole("link", { name: "M2M gate" }));
+    await screen.findByTestId("verdict");
+    expect(calls.filter((c) => c.url === "/api/evaluate?vertical=retail").length).toBeGreaterThanOrEqual(2);
+    await userEvent.click(screen.getByRole("button", { name: "Evaluate custom" }));
+    expect(calls.filter((c) => c.url === "/api/evaluate?vertical=retail").length).toBe(3);
   });
 });
 
@@ -769,17 +797,20 @@ describe("accessibility structure and display safety", () => {
     expect(screen.getByTestId("top-menu").querySelector("[data-testid=shelf-link]")).toBeNull();
     expect(within(document.querySelector(".top-menu__row")).getAllByRole("link", { name: "Shelf" })).toHaveLength(1);
   });
-  it("keeps two independent verification marks when Shelf resolves for both desktop and phone", async () => {
+  it("keeps one verification mark and one Shelf fetch shared by desktop and phone", async () => {
     override.shelf = async () => json({
       shelfUrl: "https://shelf.example.invalid",
       demos: [{ id: "agentcore-pingone-demo-lab", verification: { status: "verified", label: "Verified" } }],
     });
     await ready();
     await waitFor(() => expect(within(document.querySelector(".top-menu__row .top-menu__extra")).getAllByText("Verified")).toHaveLength(1));
+    await waitFor(() => expect(calls.filter((c) => c.url === "/api/shelf")).toHaveLength(2)); // one mark plus the hidden desktop ShelfLink slot
     await userEvent.click(screen.getByTestId("menu-button"));
     const sheet = await screen.findByTestId("menu-sheet");
     expect(await within(sheet).findByRole("link", { name: "Shelf" })).toBeInTheDocument();
-    expect(within(sheet).getAllByText("Verified")).toHaveLength(1);
+    expect(within(sheet).queryByText("Verified")).toBeNull();
+    expect(document.querySelectorAll(".verify")).toHaveLength(1);
+    expect(calls.filter((c) => c.url === "/api/shelf")).toHaveLength(3); // opening the sheet adds only its ShelfLink, never a second mark
   });
   it("keyboard-activate every phone sheet tool that closes: its action stays usable and focus lands on an opened dialog or Menu", async () => {
     override.info = async () => json({ source: "mock", realAvailable: false, version: "0.1.0" });

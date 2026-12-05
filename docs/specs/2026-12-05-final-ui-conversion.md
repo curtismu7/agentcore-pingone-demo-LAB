@@ -28,7 +28,7 @@ Before editing, compare every vendored file against the pinned snapshot. Classif
 ## Unhappy paths and boundaries
 
 - Real is not configured: refuse the 409 switch without changing mode; never access a tenant, Real endpoint, credentials or deployment.
-- Shared settings can make baseline tests environment-dependent: isolate `HOME`, set `STANDALONE_ENV=/nonexistent/none`, and do not read `/Users/cmuir/Development/.env`.
+- Shared settings can make baseline tests environment-dependent: isolate `HOME`, set `STANDALONE_ENV=/nonexistent/none`, and do not read the owner's `~/Development/.env`.
 - Self-confined overflow at 375px must scroll without clipping or a second body scroller; dialogs and sticky headers must remain reachable above/below the fold.
 - Event-stream gaps: never synthesize hops or turn a diagram's illustrative nodes into recorded events. Missing IDs or by-id-less trace rows get a documented mapping test.
 - Netguard failures, generated-content drift, missing focus support, vendor hash mismatches and old test IDs fail the gate rather than being suppressed.

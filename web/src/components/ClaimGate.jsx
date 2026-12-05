@@ -44,7 +44,7 @@ export function Hops({ hops, traceId }) {
   );
 }
 
-function CustomEditor({ scenario, rule, onResult, resetSignal }) {
+function CustomEditor({ scenario, rule, vertical, onResult, resetSignal }) {
   const initialToken = JSON.stringify(scenario.token.claims, null, 2);
   const initialRule = JSON.stringify({ requiredClaims: rule.requiredClaims }, null, 2);
   const [tokenText, setTokenText] = useState(initialToken);
@@ -58,7 +58,7 @@ function CustomEditor({ scenario, rule, onResult, resetSignal }) {
     try { token = JSON.parse(tokenText); } catch { return setError("Token claims are not valid JSON."); }
     try { r = JSON.parse(ruleText); } catch { return setError("Rule is not valid JSON."); }
     const mine = ++seq.current;
-    const res = await evaluate({ token, rule: r });
+    const res = await evaluate({ token, rule: r }, vertical);
     if (mine !== seq.current) return; // a newer request is in flight: this answer is stale
     if (!res.ok) return setError(`${res.body.error || `HTTP ${res.status}`}${res.body.detail ? `: ${res.body.detail}` : ""}`);
     onResult(res.body);
@@ -77,7 +77,7 @@ function CustomEditor({ scenario, rule, onResult, resetSignal }) {
   );
 }
 
-export default function ClaimGate({ story, resetSignal, requestedId, onSelect, onRun = null }) {
+export default function ClaimGate({ story, vertical = "airlines", resetSignal, requestedId, onSelect, onRun = null }) {
   const known = (v) => story.scenarios.some((s) => s.id === v);
   const [id, setId] = useState(known(requestedId) ? requestedId : story.scenarios[0].id);
   // A link such as /#scenario-act-text selects that scenario; an unknown id keeps the current one.
@@ -89,10 +89,10 @@ export default function ClaimGate({ story, resetSignal, requestedId, onSelect, o
   const run = useCallback(async (sid) => {
     const mine = ++seq.current;
     setFail(null);
-    const res = await evaluate({ scenario: sid }).catch(() => ({ ok: false, status: 0, body: {} }));
+    const res = await evaluate({ scenario: sid }, vertical).catch(() => ({ ok: false, status: 0, body: {} }));
     if (mine !== seq.current) return; // a newer request is in flight: this answer is stale
     if (res.ok) { setResult(res.body); onRun?.(res.body); } else { setResult(null); onRun?.(null); setFail(`Could not evaluate (${res.body.error || res.status}).`); }
-  }, [onRun]);
+  }, [onRun, vertical]);
   useEffect(() => { setResult(null); onRun?.(null); }, [resetSignal]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { run(id); }, [id, story.cast.castAgentId, run, resetSignal]);
   return (
@@ -130,7 +130,7 @@ export default function ClaimGate({ story, resetSignal, requestedId, onSelect, o
           </ul>
         </section>
       </div>
-      <CustomEditor scenario={scenario} rule={story.rule} onResult={(r) => { setResult(r); onRun?.(r); }} resetSignal={resetSignal} />
+      <CustomEditor scenario={scenario} rule={story.rule} vertical={vertical} onResult={(r) => { setResult(r); onRun?.(r); }} resetSignal={resetSignal} />
     </div>
   );
 }

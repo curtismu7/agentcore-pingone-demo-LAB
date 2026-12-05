@@ -28,12 +28,13 @@ describe("verification mark in the header", () => {
     withShelf({ shelfUrl: "http://shelf.example", demos: [{ id: "other-lab", verification: mark("in-progress", "In progress") }, { id: ID, verification: mark("verified", "Verified", { note: "Every flow run on the mock" }) }] });
     render(<App />);
     const bar = within(await screen.findByTestId("top-menu"));
-    await waitFor(() => expect(bar.getAllByText("Verified")).toHaveLength(2));
+    await waitFor(() => expect(bar.getByText("Verified")).toBeInTheDocument());
     expect(bar.getByRole("link", { name: "Shelf" })).toBeInTheDocument();
     expect(bar.queryByText("In progress")).toBeNull();
-    // The desktop badge and the separate phone-sheet copy share this lab's one mark; neither renders the other lab's mark.
+    // One mounted badge serves the header; the optional phone duplicate would repeat the same shelf request.
     expect(document.querySelectorAll(".top-menu__extra .verify")).toHaveLength(1);
-    expect(document.querySelectorAll(".sheet__nav .verify")).toHaveLength(1);
+    expect(document.querySelectorAll(".sheet__nav .verify")).toHaveLength(0);
+    expect(document.querySelectorAll(".verify")).toHaveLength(1);
     for (const badge of bar.getAllByText("Verified")) {
       expect(badge.closest(".verify")).toHaveAttribute("title", expect.stringContaining("Every flow run on the mock"));
     }

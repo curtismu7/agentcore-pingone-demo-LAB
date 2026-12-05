@@ -101,7 +101,17 @@ Independent review of `d902f38db31116950b59c78d6f64ad2666079b6e` returned **NOT 
 - **P3 pin completeness and safety:** unchanged `ReleaseNotes.jsx` is pinned, diagram-kit names its immutable source commit, and pin parsing rejects malformed lines, absolute/deep paths and every `..` path segment with a valid one-subdirectory negative control.
 - **Unmeasured 1200–1440px header:** failing-first Chromium reproduced the covered Talk-track destination at 1200px. Lab-owned intrinsic wrapping now makes the complete navigation wrap before controls overlap it, while compact tracks and nav reset to zero minimum width. Measurements cover the requested five widths plus 1600px, three text sizes, both themes and Shelf on/off. Failing-first/focused receipts are `../logs/review-d902f38-run-findings-failing-first.log`, `../logs/review-d902f38-plain-tests-failing-first.log`, `../logs/review-d902f38-pins-failing-first.log` and `../logs/review-d902f38-style-failing-first.log`.
 
-This amendment requires a new independent exact-HEAD review; the reviewed `d902f38` remains unpublished.
+### Final fact, lifecycle and industry-pack review of `dd2c179`
+
+Independent review of `dd2c179048f6a63f95e08ced56ab58b1145aef18` returned **NOT CLEAN: six P3s**, with no P0/P1/P2 (`../logs/independent-review-dd2c179.log`). All findings were reproduced or verified in source and dispositioned without touching a pinned canonical file:
+
+- Lab-owned facts now replace all catalog gateway/PDP facts, alongside the existing lab-specific specs; a regression rejects every catalog fact in the recorded M2M evidence.
+- Agent's initial mount no longer clears the M2M gate's shared Diagram run. A genuine Reset/story change still clears it, requests still invalidate stale evidence, and the focused gate → Agent → Diagram regression retains the recorded call.
+- Agent, M2M scenario and custom-token evaluations send the selected `vertical`, fixing the mixed industry-pack hop/cast data now visible on the default tab.
+- The one remaining absolute settings path is rewritten portably; the repository test scans every Markdown file under `docs/`.
+- Per-process test settings reuse one empty temporary file and remove its directory on exit.
+- Only the one header `VerifyMark` remains mounted, eliminating its duplicate shelf request. The separately rendered ShelfLink phone-sheet behavior remains unchanged.
+Failing-first and focused receipts are `../logs/review-dd2c179-ui-failing-first.log`, `../logs/review-dd2c179-facts-failing-first.log`, `../logs/review-dd2c179-ui-green.log` and `../logs/review-dd2c179-facts-green.log` (78 focused UI tests, two evidence tests). This amendment requires another independent exact-HEAD review; neither `d902f38` nor `dd2c179` was published.
 
 ## Verification evidence
 

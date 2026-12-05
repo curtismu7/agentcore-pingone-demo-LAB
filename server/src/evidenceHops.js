@@ -9,9 +9,9 @@ const ACTOR = { app: 'gateway', rule: 'authorize' };
 // Lab-owned text for these three recorded, in-process M2M steps. Do not attach the catalog's live-gateway/PDP lessons:
 // this engine neither validates a JWT nor calls an external policy engine.
 const SPEC = [
-  { none: true, why: "The lab's recorded in-process mock trace submits a supplied mock credential to the mocked Agent App. No live gateway validates it. The earlier hop's response carries the eventual reply recorded for the whole run, not a new decision at this hop.", failure: 'Reading this recorded hand-off as proof that a live gateway accepted the caller.' },
-  { none: true, why: 'The lab flattens mock token claims and compares client_id and act.sub in process.', failure: 'Mistaking this bounded model for a live policy-engine decision.' },
-  { none: true, why: "The mock rule returns the decision shown in this run's final recorded hop.", failure: 'Treating this modelled outcome as an observed tenant or AWS rejection.' },
+  { fact: 'mock credential handed to the mocked Agent App', none: true, why: "The lab's recorded in-process mock trace submits a supplied mock credential to the mocked Agent App. No live gateway validates it. The earlier hop's response carries the eventual reply recorded for the whole run, not a new decision at this hop.", failure: 'Reading this recorded hand-off as proof that a live gateway accepted the caller.' },
+  { fact: 'mock claims compared in process', none: true, why: 'The lab flattens mock token claims and compares client_id and act.sub in process.', failure: 'Mistaking this bounded model for a live policy-engine decision.' },
+  { fact: 'mock decision recorded', none: true, why: "The mock rule returns the decision shown in this run's final recorded hop.", failure: 'Treating this modelled outcome as an observed tenant or AWS rejection.' },
 ];
 
 export function evidenceHopsOf(hops, { decision, reasons = [], mode = 'mock' } = {}) {
@@ -37,7 +37,9 @@ export function evidenceHopsOf(hops, { decision, reasons = [], mode = 'mock' } =
     } : {}, { tokens: mode === 'mock' ? 'raw' : 'redact' });
     // enrichHop replaces title with its catalog title; the standard requires the lab's plain title afterwards.
     enriched.title = plainTitle;
-    enriched.spec = SPEC[index] || SPEC[SPEC.length - 1];
+    const { fact, ...spec } = SPEC[index] || SPEC[SPEC.length - 1];
+    enriched.fact = fact;
+    enriched.spec = spec;
     // The masker deliberately leaves the old string request/response panes opaque. Keep the same recorded text in
     // demo-hop/1; wrapping it as { text } would catch and erase the placeholder Authorization line before display.
     enriched.request = hop.request;
