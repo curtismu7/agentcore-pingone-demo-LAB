@@ -47,7 +47,17 @@ The final immutable comparison reports **92 files, zero mismatches**, with `comp
 | P3 — Rule 24 strict checker exited before its strict check | Early `exit $status` moved to the end; strict immutable-oracle stylesheet and Rule 24 run both pass. |
 | P3 — browser harness rejected correct canonical responsive descendants | Harness-only fixes distinguish desktop/phone controls, absent Shelf/badges in the isolated no-Shelf deployment, and early `document.documentElement` access. Application code was not changed to suit invalid selector assumptions. |
 
-Focused failing-first receipts include `../logs/phone-sheet-failing-first.log`; final focused regressions pass **81/81** in `../logs/final-focused-tests.log`. First review HEAD was `510c76a`; its fixes are included in this candidate and require independent re-review of the new exact HEAD.
+Focused failing-first receipts include `../logs/phone-sheet-failing-first.log`; first-round focused regressions pass **81/81** in `../logs/final-focused-tests.log`. First review HEAD was `510c76a`; its fixes are included in this candidate and require independent re-review of the new exact HEAD.
+
+### Exact-HEAD review and remaining phone-keyboard findings
+
+Independent review of `f7fe522e0c0f1d20480f9f6f6147086325e68133` found no P0–P2 and returned three P3 observations in the pinned TopMenu, not introduced conversion drift. Its full review and log are outside the repo at `/Users/cmuir/.claude/plans/you-are-the-independent-happy-rossum-of-3f712495-436d-4292-94f7-396ee5d324c9.md` and `../logs/independent-review-f7fe522.log`.
+
+- **P3 phone tool focus and Escape:** accepted as real keyboard findings despite their canonical origin. The lab-owned `App.jsx` header adapter focuses Menu before removing a sheet tool, so canonical floating dialogs retain Menu as their opener and restore it on close. TopMenu's supported `onVersion` integration uses the same pinned ReleaseNotes component under App ownership and restores the visible desktop version button or phone Menu. Escape closes an actually open sheet through its Menu toggle while ModeModal keyboard priority and Present state stay intact. Failing-first logs: `../logs/phone-tools-escape-failing-first.log`, `../logs/phone-dialog-close-failing-first.log` and `../logs/phone-pointer-desktop-focus-failing-first.log`. Final production-Chromium `../logs/phone-keyboard-final.log` passes light/dark desktop/phone keyboard, dialog open/close focus, Present, async Reset, zero errors and zero overflow; pointer tool close is asserted by tests and the full flow walk. No pinned TopMenu, Help, Talk-track or dialog source changed.
+- **P3 `.section-label` has no own CSS rule:** not a functional conversion defect. The text is readable, inherits the popover layout, and correctly labels the Theme and Text-size groups. The canonical TopMenu/stylesheet remain immutable in this conversion.
+- **Pre-existing unused `ModeToggle.jsx` and duplicate root `standalone-ui.css`:** left alone under the scoped-touch rule; neither is imported by the new shell. No unrelated cleanup.
+
+The exact corrected HEAD must receive a fresh independent review before publication; the first clean verdict above does not approve the later keyboard fix. Test and browser totals in the final gate below supersede earlier candidate totals.
 
 ## Verification evidence
 
@@ -55,17 +65,18 @@ The final candidate gate is `../run-final-gate.sh`; successful result: `ALL CAND
 
 | Check | Evidence/result |
 |---|---|
-| `npm test` | **128/128 server, 584/584 web (30 files), 24/24 scripts**, zero failures; `../logs/final-all-tests-candidate.log` |
+| `npm test` | **128/128 server, 589/589 web (30 files), 24/24 scripts**, zero failures; `../logs/final-all-tests-candidate.log` |
 | `npm run build` | Vite production build, 688 modules, exit 0; size warning only; `../logs/final-build-candidate.log` |
 | `npm run doctor` | All Mock/offline/safety/scenario/vertical/diagram checks pass; isolated settings file absent; `../logs/final-doctor-candidate.log` |
 | `npm run talk-track` and `npm run content-pack` | Regenerated and validates; no generated-file drift afterward; `../logs/final-talk-track-candidate.log`, `../logs/final-content-candidate.log` |
 | CSS/pins | `check-css.sh .` and `check-pins.sh .` exit 0; token-definition and undefined-token notes only; `../logs/final-css-candidate.log`, `../logs/final-pins-candidate.log` |
 | Immutable canonical/pins | 92 comparisons, only named Json adapter, zero mismatches; 75 pinned hashes, zero mismatches; `../logs/final-canonical-candidate.log`, `../logs/final-pins-immutable-candidate.log` |
 | Stylesheet + Rule 24 | `STANDALONE_UI_CANONICAL=../isolated/standalone-ui-canonical.css RULE24_STRICT=1 bash scripts/check-ui-standard.sh`: canonical and pin both OK; `../logs/final-ui-standard-candidate.log` |
-| UI patterns | **7 pages: 7 clean, 0 with drift; 6 enforced, 0 failing**; `../logs/final-ui-patterns-candidate.log` |
+| UI patterns | `check-ui-patterns.mjs --root .. --app agentcore-pingone-demo-LAB --canonical ../isolated/standalone-ui-canonical.css`: **7 pages: 7 clean, 0 with drift; 6 enforced, 0 failing**; advisory T5 rows only; `../logs/final-ui-patterns-candidate.log` |
 | Shelf + attribution | Shelf OK; 0 tracked credits and 0 post-rule commit credits; `../logs/final-shelf-candidate.log`, `../logs/final-attribution-candidate.log` |
-| Agent matrix | Ten viewport/theme cells: no page errors, console errors, document overflow or serious/critical axe findings; `../logs/browser-after-final-6.log`, `../after/` |
-| Full flow walk | Four desktop/phone light/dark cells cover all seven tabs and Reset: no page/console errors or overflow; `../logs/flow-walk-final-7.log`, `../after/flow-walk/` |
+| Agent matrix | Ten viewport/theme cells: no page errors, console errors, document overflow or serious/critical axe findings; `../logs/browser-after-final-7.log`, `../after/` |
+| Full flow walk | Four desktop/phone light/dark cells cover all seven tabs, phone pointer tool toggling and Reset: no page/console errors or overflow; `../logs/flow-walk-final-8.log`, `../after/flow-walk/` |
+| Phone keyboard/focus | Light/dark desktop/phone Escape, Enter activation and dialog close transitions restore their proper visible control; screenshots inspected; `../logs/phone-keyboard-final.log`, `../after/phone-keyboard/` |
 
 Browser spot screenshots inspected include `../after/agent-run-light-1000.png`, `../after/agent-run-light-375.png`, `../after/agent-run-dark-1600.png`, and the full-flow light/dark gate, 3LO, OBO, Real, diagram and Talk-track images. Phone selection returns focus to Menu; header tool focus survives the walk.
 

@@ -12,6 +12,7 @@ import { NO_LIVE, RELEASE_BANNER } from "./releaseText";
 import ModeModal from "./mode-modal/ModeModal.jsx";
 import VerifyMark from "./components/VerifyMark.jsx";
 import TopMenu, { applyFontSize } from "./top-menu/TopMenu.jsx";
+import ReleaseNotes from "./top-menu/ReleaseNotes.jsx";
 import TalkTrackDialog from "./talk-track/TalkTrackDialog.jsx";
 import HelpDialog from "./help-dialog/HelpDialog.jsx";
 import { HELP_SECTIONS } from "./helpContent";
@@ -59,6 +60,7 @@ export default function App() {
   const [vertical, setVertical] = useState("airlines");
   const [talkOpen, setTalkOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
   const talkSteps = (() => {
     const steps = []; let n = 0;
     for (const line of talkMd.split("\n")) {
@@ -102,6 +104,32 @@ export default function App() {
   }, []);
   const select = (id) => { setTab(id); setRequested(null); try { window.history.replaceState(null, "", `#${id}`); } catch { /* ignore */ } };
   const pickScenario = (sid) => { try { window.history.replaceState(null, "", `#scenario-${sid}`); } catch { /* ignore */ } };
+  const headerRef = useRef(null);
+  const notesOpener = useRef(null);
+  const phoneNotesOpener = useRef(null);
+  const menuButton = () => headerRef.current?.querySelector('[data-testid="menu-button"]');
+  // Canonical TopMenu owns the phone sheet; this lab adapter restores keyboard focus without changing its pinned bytes.
+  useEffect(() => {
+    const on = (e) => {
+      if (e.key !== "Escape" || e.defaultPrevented || menuButton()?.getAttribute("aria-expanded") !== "true") return;
+      e.preventDefault();
+      e.stopPropagation(); // App's Escape below is Present-only; it must not undo a phone-sheet Present action.
+      menuButton()?.click();
+      menuButton()?.focus({ preventScroll: true });
+    };
+    document.addEventListener("keydown", on, true);
+    return () => document.removeEventListener("keydown", on, true);
+  }, []);
+  const focusMenuAfterTool = (event) => {
+    const control = event.target.closest(".sheet__tools button, .sheet__tools a[href]");
+    if (!control) return;
+    // Canonical FloatingDialog reads the opener during its render, after this capture handler.
+    // TopMenu closes the version sheet before invoking onVersion; carry its explicit origin through that synchronous action.
+    if (info?.version && control.matches(".sheet__tools button") && control.textContent === info.version) phoneNotesOpener.current = menuButton();
+    // Before React removes the sheet or a shared dialog records its opener, focus a stable control.
+    // The dialog can then take focus normally and return it here on close; Reset needs no timer or effect.
+    menuButton()?.focus({ preventScroll: true });
+  };
 
   useEffect(() => {
     const on = (e) => {
@@ -129,6 +157,18 @@ export default function App() {
     setResetMsg(ok ? "Reset: your workspace's evaluations are cleared, the modelled gateway is back as it was, and the diagram boxes are back in place." : "Reset failed on the server; the view was reset.");
   }, []);
 
+  const openNotes = () => {
+    const fromPhone = phoneNotesOpener.current;
+    phoneNotesOpener.current = null;
+    notesOpener.current = fromPhone || document.activeElement;
+    setNotesOpen(true);
+  };
+  const closeNotes = useCallback(() => {
+    setNotesOpen(false);
+    // TopMenu's integration point lets App restore the visible trigger on desktop or Menu after a phone tool closes.
+    if (notesOpener.current?.isConnected) notesOpener.current.focus({ preventScroll: true });
+  }, []);
+
   const closeMenuOnTab = (event) => {
     const link = event.target.closest(".sheet__nav a");
     if (!link || !event.currentTarget.contains(link)) return;
@@ -141,7 +181,7 @@ export default function App() {
 
   return (
     <div className={`app${presenter ? " app--presenter" : ""}`}>
-      <header className="shell-bar" onClick={closeMenuOnTab}>
+      <header ref={headerRef} className="shell-bar" onClickCapture={focusMenuAfterTool} onClick={closeMenuOnTab}>
         <span className="shell-brand">
           <span className="shell-logo" aria-hidden="true">AC</span>
           <h1>AgentCore PingOne LAB</h1>
@@ -161,6 +201,7 @@ export default function App() {
           talkTrack={{ active: talkOpen, onToggle: () => setTalkOpen((v) => !v) }}
           help={{ onClick: () => setHelpOpen(true), title: "What this lab is, and what is simulated" }}
           version={info?.version || null}
+          onVersion={info?.version ? openNotes : undefined}
           onReset={reset}
           shelf
           extra={<VerifyMark id="agentcore-pingone-demo-lab" />}
@@ -207,6 +248,7 @@ export default function App() {
         </div>
       <TalkTrackDialog isOpen={talkOpen} onClose={() => setTalkOpen(false)} talk={talkSteps} />
       <HelpDialog isOpen={helpOpen} onClose={() => setHelpOpen(false)} sections={HELP_SECTIONS} docsUrl="https://github.com/curtismu7/agentcore-pingone-demo-LAB#readme" />
+      {notesOpen && <ReleaseNotes version={info?.version || ""} onClose={closeNotes} />}
 
       </main>
       <ModeModal mode={info ? (info.source === "real" ? "real" : "mock") : null} lines={MODE_LINES} storageKey="apd-mode" />
