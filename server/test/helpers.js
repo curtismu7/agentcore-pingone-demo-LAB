@@ -1,4 +1,7 @@
 import http from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { createApp, startHttpServer } from '../src/app.js';
 import { createHealth } from '../src/health.js';
 
@@ -36,5 +39,7 @@ export async function call(url, method, path, body, { ws = 'default', headers = 
 // through to the shared file by design. Idempotent; call at module top of any test that asserts the
 // mock default.
 export function isolateSharedEnv() {
-  process.env.STANDALONE_ENV = '/tmp/apd-empty-env/empty.env';
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'apd-empty-env-'));
+  process.env.STANDALONE_ENV = path.join(directory, 'empty.env');
+  fs.writeFileSync(process.env.STANDALONE_ENV, '', { mode: 0o600 });
 }

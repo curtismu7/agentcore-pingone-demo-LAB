@@ -75,7 +75,7 @@ export default function App() {
   const [error, setError] = useState(null);
   const [tab, setTab] = useState(hashParts().tab);
   const [requested, setRequested] = useState(hashParts().scenario);
-  const [lastRun, setLastRun] = useState(null); // the gate tab's last run; the diagram tab shows its hops in the expanded boxes
+  const [lastRun, setLastRun] = useState(null); // Agent run / M2M gate's shared last run, shown in the expanded diagram boxes
   const [presenter, setPresenter] = useState(false);
   const [resetSignal, setResetSignal] = useState(0);
   const [resetMsg, setResetMsg] = useState("");
@@ -169,6 +169,7 @@ export default function App() {
 
   const reset = useCallback(async () => {
     const ok = await resetWorkspace().catch(() => false);
+    setLastRun(null);
     setResetSignal((n) => n + 1);
     setResetMsg(ok ? "Reset: your workspace's evaluations are cleared, the modelled gateway is back as it was, and the diagram boxes are back in place." : "Reset failed on the server; the view was reset.");
   }, []);

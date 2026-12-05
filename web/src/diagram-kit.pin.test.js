@@ -9,8 +9,9 @@ import { createHash } from "node:crypto";
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "diagram-kit");
 
 describe("vendored diagram-kit", () => {
-  it("matches the generated diagram-kit.sha256 byte for byte", () => {
+  it("matches the generated diagram-kit.sha256 byte for byte and names its source commit", () => {
     const text = fs.readFileSync(path.join(dir, "diagram-kit.sha256"), "utf8");
+    expect(text.split("\n").filter((line) => line.startsWith("#")).join("\n")).toMatch(/[0-9a-f]{40}/);
     const pins = text.split("\n").filter((l) => l && !l.startsWith("#")).map((l) => l.split(/\s+/));
     expect(pins.map(([, f]) => f).sort()).toEqual(["DiagramKit.jsx", "DiagramKit.test.jsx", "diagram-kit.css", "diagramKit.js", "diagramKit.test.js"]);
     for (const [h, f] of pins) expect(createHash("sha256").update(fs.readFileSync(path.join(dir, f))).digest("hex"), f).toBe(h);

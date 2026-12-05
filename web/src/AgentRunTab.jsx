@@ -41,12 +41,19 @@ export default function AgentRunTab({ story, resetSignal = 0, onRun }) {
   const turns = run.turns;
   const last = turns[turns.length - 1];
   const requestSeq = useRef(0);
+  const turnSeq = useRef(0);
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; requestSeq.current += 1; }, []);
-  const reply = live.done && run.result && run.scenario ? replyOf(run.result, run.scenario) : null;
+  const reply = live.done && run.reply ? run.reply : null;
 
   useEffect(() => { setSelected(live.last?.n ?? null); }, [live.revealed, run.key]);
-  useEffect(() => { requestSeq.current += 1; setRun({ hops: [], key: 0, result: null, scenario: null, turns: [] }); setSelected(null); setBusy(false); }, [resetSignal, story]);
+  useEffect(() => {
+    requestSeq.current += 1;
+    setRun({ hops: [], key: 0, result: null, reply: null, scenario: null, turns: [] });
+    setSelected(null);
+    setBusy(false);
+    onRun?.(null);
+  }, [resetSignal, story]);
 
   const ask = async (text) => {
     if (busy) return;
@@ -54,7 +61,7 @@ export default function AgentRunTab({ story, resetSignal = 0, onRun }) {
     if (!words) return;
     const scenario = caseFor(words, scenarios);
     if (!scenario) {
-      setRun((old) => ({ ...old, turns: [...old.turns, { id: `${Date.now()}-question`, you: words, who: "Agent",
+      setRun((old) => ({ ...old, turns: [...old.turns, { id: `${Date.now()}-${++turnSeq.current}-question`, you: words, who: "Agent",
         text: "I can only run the listed M2M scenarios. Pick a prompt, or type Run allowed or Run act-text. The 3LO and on-behalf-of models stay in their own tabs; I will not invent a run for them." }] }));
       return;
     }
@@ -62,7 +69,9 @@ export default function AgentRunTab({ story, resetSignal = 0, onRun }) {
     const mine = ++requestSeq.current;
     setBusy(true);
     setSelected(null);
-    setRun((old) => ({ ...old, result: null, scenario: null, turns: [...old.turns, { id, you: words, working: true }] }));
+    onRun?.(null); // a request never leaves a previous run in Diagram or under the failed turn
+    setRun((old) => ({ ...old, hops: [], key: old.key + 1, result: null, reply: null, scenario: null, turnId: null,
+      turns: [...old.turns, { id, you: words, working: true }] }));
     let result;
     try { result = await evaluate({ scenario: scenario.id }); }
     catch (error) {
@@ -78,8 +87,9 @@ export default function AgentRunTab({ story, resetSignal = 0, onRun }) {
       ? "This run used the recorded mock rule answer: the parent act claim is text, so act.sub cannot match. No live token or gateway was called."
       : scenario.lesson;
     const outcome = result.ok ? (result.body.decision === "allow" ? "PERMIT" : "DENY") : undefined;
-    setRun((old) => ({ hops, key: old.key + 1, result, turnId: id, scenario,
-      turns: old.turns.map((turn) => turn.id === id ? { id, you: words, working: false, ...replyOf(result, { ...scenario, lesson: replay }),
+    const settledReply = replyOf(result, { ...scenario, lesson: replay });
+    setRun((old) => ({ hops, key: old.key + 1, result, reply: settledReply, turnId: id, scenario,
+      turns: old.turns.map((turn) => turn.id === id ? { id, you: words, working: false, ...settledReply,
         outcome, governance: result.ok ? governanceOf(hops) : null } : turn) }));
     if (result.ok) onRun?.({ ...result.body, scenario: scenario.id });
     setBusy(false);

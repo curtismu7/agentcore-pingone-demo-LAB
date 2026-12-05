@@ -52,8 +52,8 @@ const loRun = (id) => {
 };
 const DIAGRAM = {
   title: "M2M gate", intro: "diagram intro",
-  nodes: [{ id: "agent", label: "Agent (AgentCore Runtime)", kind: "aws", x: 0, y: 0 }, { id: "api", label: "Downstream API", kind: "resource", x: 300, y: 0 }],
-  steps: [{ from: "agent", to: "api", label: "Bearer token", say: "The agent presents the token." }, { from: "api", to: "agent", label: "Decision", say: "The API answers." }],
+  nodes: [{ id: "agent", label: "Agent (AgentCore Runtime)", kind: "aws", x: 0, y: 0 }, { id: "app", label: "Downstream API", kind: "resource", x: 300, y: 0 }],
+  steps: [{ from: "agent", to: "app", label: "Bearer token", say: "The agent presents the token." }, { from: "app", to: "agent", label: "Decision", say: "The API answers." }],
 };
 const hop = (n) => ({ n, from: "agent", to: "app", label: `hop ${n}`, traceparent: `00-${"a".repeat(32)}-${String(n).repeat(16)}-01`, request: `traceparent: 00-${"a".repeat(32)}-${String(n).repeat(16)}-01`, response: "HTTP/1.1 200 OK" });
 
@@ -217,14 +217,26 @@ describe("canonical Agent run chat", () => {
     expect(saved.hops).toHaveLength(3);
   });
 
-  it("a rejected fetch reports an engine error, never a DENY, and unlocks the composer", async () => {
+  it("a rejected fetch clears the previous evidence immediately and unlocks the composer", async () => {
     render(<App />);
     await screen.findByTestId("agent-run");
-    override.evalNetwork = true;
     await userEvent.type(screen.getByTestId("composer-input"), "Run allowed");
     await userEvent.click(screen.getByTestId("composer-send"));
+    await screen.findByTestId("verdict-banner");
+    expect(screen.getByTestId("evidence-count")).toHaveTextContent("3 of 3 hops");
+    override.evalNetwork = true;
+    await userEvent.clear(screen.getByTestId("composer-input"));
+    await userEvent.type(screen.getByTestId("composer-input"), "Run act-text");
+    await userEvent.click(screen.getByTestId("composer-send"));
+    expect(screen.getByTestId("evidence-count")).toHaveTextContent("nothing run yet");
+    expect(screen.queryByTestId("verdict-banner")).toBeNull();
     await screen.findByText(/could not be reached.*fetch failed/);
+    expect(document.querySelectorAll(".dk-call")).toHaveLength(0);
+    await userEvent.click(nav().getByRole("link", { name: "Diagram" }));
+    fireEvent.click((await screen.findByText("Agent (AgentCore Runtime)")).closest(".react-flow__node"));
+    expect(document.querySelectorAll(".dk-call")).toHaveLength(0);
     expect(screen.queryByText("DENY", { selector: ".tag" })).toBeNull();
+    await userEvent.click(nav().getByRole("link", { name: "Agent run" }));
     expect(screen.getByTestId("agent-status")).toHaveTextContent("Ready");
     expect(screen.queryByTestId("verdict-banner")).toBeNull();
     expect(screen.getByTestId("composer-send")).toHaveAccessibleDescription("Type a message to send.");
@@ -253,15 +265,52 @@ describe("canonical Agent run chat", () => {
     expect(screen.getByTestId("agent-status")).toHaveTextContent("Ready");
   });
 
-  it("an API refusal and a network failure never claim success and leave the next prompt usable", async () => {
+  it("Reset clears the shared Diagram run and the act-text chat and verdict share one reply; unknown turn ids stay unique", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(1700000000000);
     render(<App />);
     await screen.findByTestId("agent-run");
-    override.evalError = true;
+    await userEvent.click(screen.getByRole("button", { name: 'Run denied: act emitted as the text "{}"', exact: true }));
+    await screen.findByTestId("verdict-banner");
+    const reply = "This run used the recorded mock rule answer: the parent act claim is text, so act.sub cannot match. No live token or gateway was called.";
+    expect(screen.getByTestId("turn-answer-text")).toHaveTextContent(reply);
+    expect(screen.getByTestId("verdict-announce")).toHaveTextContent(reply);
+    await userEvent.click(nav().getByRole("link", { name: "Diagram" }));
+    fireEvent.click((await screen.findByText("Agent (AgentCore Runtime)")).closest(".react-flow__node"));
+    expect(document.querySelector(".dk-call-verdict--deny")).toHaveTextContent("deny");
+    await userEvent.click(screen.getByTestId("reset")); // Reset owns the shared run even though Agent run is unmounted
+    await userEvent.click(nav().getByRole("link", { name: "Diagram" }));
+    fireEvent.click((await screen.findByText("Agent (AgentCore Runtime)")).closest(".react-flow__node"));
+    expect(document.querySelectorAll(".dk-call")).toHaveLength(0);
+    await userEvent.click(nav().getByRole("link", { name: "Agent run" }));
+    for (const text of ["first unknown", "second unknown"]) {
+      await userEvent.type(screen.getByTestId("composer-input"), text);
+      await userEvent.click(screen.getByTestId("composer-send"));
+    }
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    await userEvent.type(screen.getByTestId("composer-input"), "third unknown");
+    await userEvent.click(screen.getByTestId("composer-send"));
+    expect(consoleError.mock.calls.flat().join(" ")).not.toMatch(/same key|unique.*key|duplicate.*key/i);
+    consoleError.mockRestore();
+  });
+
+  it("an API refusal and a network failure clear the shared Diagram run and leave the next prompt usable", async () => {
+    render(<App />);
+    await screen.findByTestId("agent-run");
     await userEvent.type(screen.getByTestId("composer-input"), "Run allowed");
+    await userEvent.click(screen.getByTestId("composer-send"));
+    await screen.findByTestId("verdict-banner");
+    override.evalError = true;
+    await userEvent.clear(screen.getByTestId("composer-input"));
+    await userEvent.type(screen.getByTestId("composer-input"), "Run act-text");
     await userEvent.click(screen.getByTestId("composer-send"));
     await screen.findByText(/The mock engine returned HTTP 400/);
     expect(screen.queryByText("DENY", { selector: ".tag" })).toBeNull();
     expect(screen.queryByTestId("verdict-banner")).toBeNull();
+    expect(screen.getByTestId("evidence-count")).toHaveTextContent("nothing run yet");
+    await userEvent.click(nav().getByRole("link", { name: "Diagram" }));
+    fireEvent.click((await screen.findByText("Agent (AgentCore Runtime)")).closest(".react-flow__node"));
+    expect(document.querySelectorAll(".dk-call")).toHaveLength(0);
+    await userEvent.click(nav().getByRole("link", { name: "Agent run" }));
     override.evalError = false;
     await userEvent.clear(screen.getByTestId("composer-input"));
     await userEvent.type(screen.getByTestId("composer-input"), "Run allowed");

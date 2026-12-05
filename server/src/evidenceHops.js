@@ -9,7 +9,7 @@ const ACTOR = { app: 'gateway', rule: 'authorize' };
 // Lab-owned text for these three recorded, in-process M2M steps. Do not attach the catalog's live-gateway/PDP lessons:
 // this engine neither validates a JWT nor calls an external policy engine.
 const SPEC = [
-  { none: true, why: "The lab's recorded in-process mock trace submits a supplied mock credential to the mocked Agent App. No live gateway validates it.", failure: 'Reading this recorded hand-off as proof that a live gateway accepted the caller.' },
+  { none: true, why: "The lab's recorded in-process mock trace submits a supplied mock credential to the mocked Agent App. No live gateway validates it. The earlier hop's response carries the eventual reply recorded for the whole run, not a new decision at this hop.", failure: 'Reading this recorded hand-off as proof that a live gateway accepted the caller.' },
   { none: true, why: 'The lab flattens mock token claims and compares client_id and act.sub in process.', failure: 'Mistaking this bounded model for a live policy-engine decision.' },
   { none: true, why: "The mock rule returns the decision shown in this run's final recorded hop.", failure: 'Treating this modelled outcome as an observed tenant or AWS rejection.' },
 ];

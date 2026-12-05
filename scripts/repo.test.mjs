@@ -15,6 +15,14 @@ test('the files the standalone rules ask for are present, and the old SE/k8s and
   for (const f of ['k8s', 'scripts/k8s.test.mjs', '.env.example', 'web/src/tokens.css', 'web/src/components/diagram']) assert.ok(!fs.existsSync(path.join(root, f)), `${f} must not exist`);
 });
 
+test('the shipped stylesheet is the file the UI checker guards, and documentation never leaks operator paths', () => {
+  assert.match(read('web/src/main.jsx'), /import ['"]\.\/styles\/standalone-ui\.css['"]/);
+  assert.equal(read('scripts/check-ui-standard.sh').includes('copy_rel="web/src/styles/standalone-ui.css"'), true);
+  assert.equal(read('web/src/styles/standalone-ui.css'), read('web/src/standalone-ui.css'));
+  assert.ok(!fs.existsSync(path.join(root, 'web/src/mode-modal/ROLLOUT.md')), 'an operator rollout runbook is not part of the public runtime');
+  assert.doesNotMatch(read('docs/FINAL-UI-CONVERSION.md'), /\/Users\/|\.claude\/plans/);
+});
+
 test('TopMenu is the fixed snapshot plus only #913 text-size names; later Shelf fetching stays excluded', () => {
   const topMenu = read('web/src/top-menu/TopMenu.jsx');
   // Generated from immutable snapshot da1b968c after applying exactly the two labels in merged #913.
@@ -29,6 +37,12 @@ test('the desktop ShelfLink duplicate in the shared row is hidden below the fixe
   assert.match(css, /\.shell-bar \.top-menu__row > \.sheet__nav\s*\{[^}]*display:\s*none/);
   assert.match(css, /@container shell \(max-width: 599px\)\s*\{[\s\S]*?\.top-menu__row\s*>\s*\.top-menu__extra,\s*[^\n{]*\.top-menu__row\s*>\s*\.shelf-link\s*\{\s*display:\s*none/);
   assert.doesNotMatch(css, /37\.4375rem/, 'a rem container threshold moves when Large text changes the root font size');
+});
+
+test('the wide header wraps its complete navigation instead of allowing tools to cover tabs', () => {
+  const css = read('web/src/app.css');
+  assert.match(css, /\.shell-bar\s*\{[^}]*flex-wrap:\s*wrap/);
+  assert.match(css, /\.shell-bar \.shell-bar__nav\s*\{[^}]*flex:\s*1 1 max-content[^}]*overflow-x:\s*visible[^}]*flex-wrap:\s*wrap/);
 });
 
 test('the compact self-styled header stays outside its own container query and begins at 600px', () => {
@@ -70,7 +84,7 @@ test('no shipped text names a real customer, company or tenant', () => {
       const p = path.join(dir, name);
       if (fs.statSync(p).isDirectory()) walk(p);
       // Two byte-pinned canonical reference files name hop kinds / reference apps, not customers: never rewrite them to satisfy this scan.
-      else if (!['repo.test.mjs', 'story.test.js', 'content-pack.test.mjs', 'hop-catalog.json', path.join('mode-modal', 'ROLLOUT.md')].some((n) => p.endsWith(n))) {
+      else if (!['repo.test.mjs', 'story.test.js', 'content-pack.test.mjs', 'hop-catalog.json'].some((n) => p.endsWith(n))) {
         const t = fs.readFileSync(p, 'utf8').toLowerCase();
         for (const w of ['united airlines', 'mileageplus', 'datapower', 'optum', 'unitedhealth', 'uhg', 'member benefit', 'personal-agent', 'personal agent']) if (t.includes(w)) hits.push(`${path.relative(root, p)}: ${w}`);
       }

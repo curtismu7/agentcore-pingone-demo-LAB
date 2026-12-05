@@ -53,5 +53,6 @@ test('a denied recorded trace does not announce that the run stopped before its 
   assert.deepEqual(hops.map((hop) => hop.verdict), ['ok', 'ok', 'deny']);
   assert.equal(hops[0].decision, undefined);
   assert.equal(hops[1].decision, undefined);
+  assert.match(hops[0].spec.why, /eventual reply recorded for the whole run/);
   assert.deepEqual(hops[2].decision.reasons, ['parent_not_object']);
 });

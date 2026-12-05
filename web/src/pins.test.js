@@ -6,8 +6,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
+import { fileURLToPath } from "node:url";
 
-const web = (dir, pin) => ({ dir: path.resolve("src", dir), pin });
+const sourceRoot = path.dirname(fileURLToPath(import.meta.url));
+const web = (dir, pin) => ({ dir: path.join(sourceRoot, dir), pin });
 const required = [
   web("agent-run", "agent-run.sha256"),
   web("components", "JsonPane.sha256"),
@@ -22,26 +24,35 @@ const required = [
   web("floating-dialog", "floating-dialog.sha256"),
   web("help-dialog", "help-dialog.sha256"),
   web("mode-modal", "mode-modal.sha256"),
-  { dir: path.resolve("../server/src"), pin: "shelf-link-server.sha256" },
+  { dir: path.join(sourceRoot, "../../server/src"), pin: "shelf-link-server.sha256" },
   web("talk-track", "talk-track.sha256"),
   web("top-menu", "top-menu.sha256"),
   web("top-menu", "top-menu.css.sha256"),
-  { dir: path.resolve("../server/src/vendor/hop-detail"), pin: "hop-detail.sha256" },
+  { dir: path.join(sourceRoot, "../../server/src/vendor/hop-detail"), pin: "hop-detail.sha256" },
 ];
+
+const safeEntries = (text, pin) => {
+  const lines = text.split("\n").filter((line) => line && !line.startsWith("#"));
+  assert.ok(lines.length > 0, `${pin}: generated pin has entries`);
+  return lines.map((line) => {
+    const match = /^([0-9a-f]{64})  ([A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)?)$/.exec(line);
+    assert.ok(match && !match[2].split("/").some((part) => part === ".."), `${pin}: unsupported or unsafe entry ${JSON.stringify(line)}`);
+    return match.slice(1);
+  });
+};
 
 describe("required vendored package pins", () => {
   for (const { dir, pin } of required) {
-    it(`${path.relative(process.cwd(), dir)}/${pin}: every entry is a pinned file and matches byte-for-byte`, () => {
-      const text = fs.readFileSync(path.join(dir, pin), "utf8");
-      const lines = text.split("\n").filter((line) => line && !line.startsWith("#"));
-      assert.ok(lines.length > 0, `${pin}: generated pin has entries`);
-      for (const line of lines) {
-        const match = /^([0-9a-f]{64})  ([A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)?)$/.exec(line);
-        assert.ok(match, `${pin}: unsupported or unsafe entry ${JSON.stringify(line)}`);
-        const [, expected, name] = match;
+    it(`${path.relative(sourceRoot, dir)}/${pin}: every entry is a pinned file and matches byte-for-byte`, () => {
+      for (const [expected, name] of safeEntries(fs.readFileSync(path.join(dir, pin), "utf8"), pin)) {
         const actual = createHash("sha256").update(fs.readFileSync(path.join(dir, name))).digest("hex");
         assert.equal(actual, expected, `${dir}/${name}`);
       }
     });
   }
+  it("rejects path traversal and malformed pin lines instead of silently skipping them", () => {
+    for (const name of ["../App.jsx", "../nested/App.jsx", "/tmp/App.jsx", "nested/deep/App.jsx", ""])
+      assert.throws(() => safeEntries(`${"0".repeat(64)}  ${name}`, "test.pin"), /unsupported or unsafe entry|generated pin/);
+    assert.deepEqual(safeEntries(`${"0".repeat(64)}  nested/App.jsx`, "test.pin"), [["0".repeat(64), "nested/App.jsx"]]);
+  });
 });
