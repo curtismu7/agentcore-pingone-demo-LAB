@@ -92,7 +92,6 @@ if [ -f "$pin" ]; then
 else
   echo "MISSING scripts/standalone-ui.sha256 (run scripts/check-ui-standard.sh --pin)"; status=1
 fi
-exit $status
 
 # Rule 24 (owner, 2026-11-14): no hand-rolled JSON panes. A lab rendering JSON with
 # a bare <pre>{JSON.stringify(...)} in JSX (and no vendored JsonView) fails.
@@ -105,3 +104,4 @@ fi
 if [ "$hand_rolled" -gt 0 ]; then
   echo "RULE24 WARN: $hand_rolled hand-rolled JSON pane(s) in web/src (migrate to shared JsonView when touching the page)"
 fi
+exit $status

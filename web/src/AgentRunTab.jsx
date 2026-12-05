@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import AgentColumn from "./agent-run/AgentColumn.jsx";
 import EvidenceColumn from "./agent-run/EvidenceColumn.jsx";
 import AgentRunLayout from "./agent-run/AgentRunLayout.jsx";
@@ -23,7 +23,7 @@ const caseFor = (text, scenarios) => {
 
 // The response, its expected lesson and its recorded evidence decide this line. There is no separate chatbot answer.
 export const replyOf = (result, scenario) => {
-  if (!result?.ok) return { who: "Mock engine", outcome: "DENY", text: `The mock engine refused this request (${result?.status || "network error"}). ${result?.body?.detail || result?.body?.message || "Try the prompt again."}` };
+  if (!result?.ok) return { who: "Mock engine", error: true, text: `The mock engine returned HTTP ${result?.status || "error"}, not a policy decision. ${result?.body?.detail || result?.body?.message || "Try the prompt again."}` };
   const allow = result.body.decision === "allow";
   return {
     who: "Registered agent rule (mock)",
@@ -40,10 +40,13 @@ export default function AgentRunTab({ story, resetSignal = 0, onRun }) {
   const live = useRevealedHops({ hops: run.hops, runKey: run.key });
   const turns = run.turns;
   const last = turns[turns.length - 1];
+  const requestSeq = useRef(0);
+  const alive = useRef(true);
+  useEffect(() => () => { alive.current = false; requestSeq.current += 1; }, []);
   const reply = live.done && run.result && run.scenario ? replyOf(run.result, run.scenario) : null;
 
   useEffect(() => { setSelected(live.last?.n ?? null); }, [live.revealed, run.key]);
-  useEffect(() => { setRun({ hops: [], key: 0, result: null, scenario: null, turns: [] }); setSelected(null); setBusy(false); }, [resetSignal, story]);
+  useEffect(() => { requestSeq.current += 1; setRun({ hops: [], key: 0, result: null, scenario: null, turns: [] }); setSelected(null); setBusy(false); }, [resetSignal, story]);
 
   const ask = async (text) => {
     if (busy) return;
@@ -56,16 +59,26 @@ export default function AgentRunTab({ story, resetSignal = 0, onRun }) {
       return;
     }
     const id = Date.now() + Math.random();
+    const mine = ++requestSeq.current;
     setBusy(true);
     setSelected(null);
     setRun((old) => ({ ...old, result: null, scenario: null, turns: [...old.turns, { id, you: words, working: true }] }));
-    const result = await evaluate({ scenario: scenario.id });
+    let result;
+    try { result = await evaluate({ scenario: scenario.id }); }
+    catch (error) {
+      if (!alive.current || mine !== requestSeq.current) return;
+      const failure = { ok: false, body: { detail: `The mock engine could not be reached (${error?.message || "network error"}). No decision was made. Try the prompt again.` } };
+      setRun((old) => ({ ...old, result: failure, turns: old.turns.map((turn) => turn.id === id ? { id, you: words, working: false, error: true, who: "Mock engine", text: failure.body.detail } : turn) }));
+      setBusy(false);
+      return;
+    }
+    if (!alive.current || mine !== requestSeq.current) return;
     const hops = result.ok && Array.isArray(result.body.evidenceHops) ? result.body.evidenceHops : [];
     const replay = scenario.id === "act-text"
       ? "This run used the recorded mock rule answer: the parent act claim is text, so act.sub cannot match. No live token or gateway was called."
       : scenario.lesson;
-    const outcome = !result.ok || result.body.decision !== "allow" ? "DENY" : "PERMIT";
-    setRun((old) => ({ hops, key: old.key + 1, result, scenario,
+    const outcome = result.ok ? (result.body.decision === "allow" ? "PERMIT" : "DENY") : undefined;
+    setRun((old) => ({ hops, key: old.key + 1, result, turnId: id, scenario,
       turns: old.turns.map((turn) => turn.id === id ? { id, you: words, working: false, ...replyOf(result, { ...scenario, lesson: replay }),
         outcome, governance: result.ok ? governanceOf(hops) : null } : turn) }));
     if (result.ok) onRun?.({ ...result.body, scenario: scenario.id });
@@ -74,7 +87,7 @@ export default function AgentRunTab({ story, resetSignal = 0, onRun }) {
   const promptItems = scenarios.map((scenario) => ({ id: scenario.id, text: promptOf(scenario), title: scenario.title,
     stops: scenario.expected === "deny", onPick: () => ask(promptOf(scenario)) }));
   const status = busy || live.playing ? "running" : live.held ? "held" : !last ? "ready"
-    : last.outcome === "DENY" ? "refused" : last.text ? "done" : "ready";
+    : last.outcome === "DENY" ? "refused" : last.outcome === "PERMIT" ? "done" : "ready";
   const decision = reply ? { outcome: reply.outcome, text: reply.text } : null;
 
   return (
@@ -94,8 +107,15 @@ export default function AgentRunTab({ story, resetSignal = 0, onRun }) {
       evidence={<EvidenceColumn
         hops={run.hops} shown={live.shown} started={live.revealed > 0} selected={selected} onSelect={setSelected}
         onCloseDetail={() => setSelected(null)} working={live.playing || busy} runKey={run.key}
-        decision={decision} JsonView={Json} onReplay={live.replay} saveTurns={turns.slice(-1)}
+        decision={decision} JsonView={Json} onReplay={live.replay} saveTurns={turns.filter((turn) => turn.id === run.turnId)}
         views={["sequence", "reel", "topology", "tokens"]} defaultView="sequence"
+        starterCast={["agent", "gateway", "authorize"]}
+        viewContent={{
+          ...(!run.hops.length ? {
+            topology: <p className="ev-muted ev-starter__line" data-testid="topology-starter">The recorded M2M path draws here: Agent, Gateway and Authorize. No browser, IdP or tool hop is added.</p>,
+            tokens: <p className="ev-muted ev-starter__line" data-testid="tokens-starter">This M2M engine evaluates a supplied mock token and records no token-issuing hop. The Tokens view reports that no run token is available.</p>,
+          } : {}),
+        }}
         hint="Select a hop for its recorded mock request and response. Opaque keys and tokens remain placeholders."
         lead={live.done && run.scenario ? <p className="ev-muted" data-testid="agent-evidence-note">Recorded Mock M2M trace: {run.scenario.id}. No 3LO, OBO or Real hop has been added. The Tokens view stays empty because this engine evaluates a supplied mock token and records no token-issuing hop.</p> : null}
       />} />

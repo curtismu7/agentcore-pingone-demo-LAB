@@ -133,7 +133,10 @@ export default function App() {
     const link = event.target.closest(".sheet__nav a");
     if (!link || !event.currentTarget.contains(link)) return;
     const menu = event.currentTarget.querySelector('[data-testid="menu-button"]');
-    if (menu?.getAttribute("aria-expanded") === "true") menu.click();
+    if (menu?.getAttribute("aria-expanded") === "true") {
+      menu.click();
+      menu.focus({ preventScroll: true }); // the chosen link has been removed; return focus to a stable control
+    }
   };
 
   return (
@@ -172,6 +175,7 @@ export default function App() {
                 {(story?.verticals || ["airlines"]).map((id) => <option key={id} value={id}>{id}</option>)}
               </select>
             </label>
+            <VerifyMark id="agentcore-pingone-demo-lab" className="sheet__verify" />
           </nav>
         </TopMenu>
       </header>
@@ -187,7 +191,7 @@ export default function App() {
             <>
               {presenter && tab !== "talk" && (
                 <aside className="presenter-say" data-testid="presenter-say" aria-label="Talk track">
-                  {story.talkTrack.filter((t) => (tab === "gate" ? ["say-first", "m2m", "trap", "unverified"] : tab === "three-lo" ? ["three-lo", "three-lo-vs-m2m", "unverified"] : tab === "obo" ? ["obo", "why-obo"] : tab === "real" ? ["say-first", "real-m2m", "real-3lo", "real-contrast"] : ["m2m"]).includes(t.id)).map((t) => <p key={t.id}><strong>{t.title}.</strong> {t.say}</p>)}
+                  {story.talkTrack.filter((t) => (tab === "agent" || tab === "gate" ? ["say-first", "m2m", "trap", "unverified"] : tab === "three-lo" ? ["three-lo", "three-lo-vs-m2m", "unverified"] : tab === "obo" ? ["obo", "why-obo"] : tab === "real" ? ["say-first", "real-m2m", "real-3lo", "real-contrast"] : ["m2m"]).includes(t.id)).map((t) => <p key={t.id}><strong>{t.title}.</strong> {t.say}</p>)}
                 </aside>
               )}
               {tab === "agent" && <AgentRunTab key={vertical} story={story} resetSignal={resetSignal} onRun={setLastRun} />}

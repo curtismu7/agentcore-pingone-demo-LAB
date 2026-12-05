@@ -5,6 +5,9 @@ import userEvent from "@testing-library/user-event";
 import App, { MODE_LINES, TABS } from "./App";
 import { labelOffsets } from "./components/PatternDiagram";
 import { setJsonView } from "./components/JsonPane.jsx";
+import { saveRun } from "./agent-run/runFile.js";
+
+vi.mock("./agent-run/runFile.js", async () => ({ ...await vi.importActual("./agent-run/runFile.js"), saveRun: vi.fn() }));
 
 const TOKEN = (claims) => ({ header: { alg: "RS256" }, claims, signature: "<MOCK-SIGNATURE: not a real signature>" });
 const SCEN = [
@@ -16,7 +19,7 @@ const STORY = {
   rule: { name: "Registered agent only (mock)", appliesTo: "Agent API", note: "n", requiredClaims: [{ path: "client_id", equals: "a" }, { path: "act.sub", equals: "a" }] },
   scenarios: SCEN, cast: { castAgentId: "a", castBrand: "AirGuard Airlines" },
   facts: [{ id: "m2m-shape", status: "measured", text: "M2M returns the accessToken directly.", source: "skill" }, { id: "x", status: "inferred", text: "The rule is ours.", source: "this lab" }],
-  talkTrack: [{ id: "say-first", title: "Say first", say: "Everything is simulated." }, { id: "m2m", title: "M2M", say: "Walk the five scenarios." }, { id: "three-lo", title: "USER_FEDERATION", say: "Four shapes decide it." }, { id: "three-lo-vs-m2m", title: "When to pick which", say: "M2M for itself, 3LO for a human." }, { id: "obo", title: "On-behalf-of", say: "Ping release claim, UNVERIFIED on our tenant. Swap the token." }, { id: "why-obo", title: "Why it matters: OBO (Ping claims)", say: "Per Ping's deck, slide 48." }, { id: "unverified", title: "What we do not claim", say: "The step order is our model." }],
+  talkTrack: [{ id: "say-first", title: "Say first", say: "Everything is simulated." }, { id: "m2m", title: "M2M", say: "Walk the five scenarios." }, { id: "trap", title: "The text Object trap", say: "Fix the token mapping." }, { id: "three-lo", title: "USER_FEDERATION", say: "Four shapes decide it." }, { id: "three-lo-vs-m2m", title: "When to pick which", say: "M2M for itself, 3LO for a human." }, { id: "obo", title: "On-behalf-of", say: "Ping release claim, UNVERIFIED on our tenant. Swap the token." }, { id: "why-obo", title: "Why it matters: OBO (Ping claims)", say: "Per Ping's deck, slide 48." }, { id: "unverified", title: "What we do not claim", say: "The step order is our model." }],
 };
 const LO_STORY = {
   title: "USER_FEDERATION title", intro: "3LO intro.", simulated: true,
@@ -96,6 +99,8 @@ function mockFetch() {
     if (url === "/api/reset") return json({ reset: "ok" });
     if (url === "/api/evaluate") {
       if (override.evalError) return json({ error: "too_deep", detail: "nesting deeper than 6" }, 400);
+      if (override.evalNetwork) return Promise.reject(new TypeError("fetch failed"));
+      if (override.evaluate) return override.evaluate(url, opts);
       const body = JSON.parse(opts.body);
       if (body.scenario) {
         const s = SCEN.find((x) => x.id === body.scenario);
@@ -114,7 +119,7 @@ function mockFetch() {
     return json({}, 404);
   });
 }
-beforeEach(() => { override = {}; mockFetch(); window.location.hash = ""; setJsonView("form"); sessionStorage.clear(); });
+beforeEach(() => { override = {}; saveRun.mockClear(); mockFetch(); window.location.hash = ""; setJsonView("form"); sessionStorage.clear(); });
 afterEach(() => sessionStorage.clear());
 
 // The lab sections are the shell-bar's pill nav links (STANDALONE-UI-PATTERNS section 1); the current one has aria-current="page".
@@ -145,6 +150,13 @@ describe("canonical Agent run chat", () => {
     for (const view of ["sequence", "reel", "topology", "tokens"]) expect(screen.getByTestId(`evtab-${view}`)).toBeVisible();
     expect(screen.queryByTestId("evtab-flow")).toBeNull();
     expect(screen.getByTestId("evidence-starter")).toBeVisible();
+    expect(["agent", "gateway", "authorize"].map((id) => screen.getByTestId(`starter-actor-${id}`))).toHaveLength(3);
+    for (const id of ["browser", "idp", "mcp"]) expect(screen.queryByTestId(`starter-actor-${id}`)).toBeNull();
+    await userEvent.click(screen.getByTestId("evtab-topology"));
+    expect(screen.getByTestId("topology-starter")).toHaveTextContent("Agent, Gateway and Authorize");
+    await userEvent.click(screen.getByTestId("evtab-tokens"));
+    expect(screen.getByTestId("tokens-starter")).toHaveTextContent("no token-issuing hop");
+    await userEvent.click(screen.getByTestId("evtab-sequence"));
     for (const id of TABS.filter((t) => t.id !== "agent")) {
       window.location.hash = `#${id.id}`;
       fireEvent(window, new HashChangeEvent("hashchange"));
@@ -194,6 +206,50 @@ describe("canonical Agent run chat", () => {
     await userEvent.click(screen.getByTestId("composer-send"));
     await screen.findByText(/I can only run the listed M2M scenarios/);
     expect(calls.filter((c) => c.url === "/api/evaluate")).toHaveLength(2);
+    expect(screen.getByTestId("agent-status")).toHaveTextContent("Ready");
+    await userEvent.click(screen.getByTestId("save-run"));
+    expect(saveRun).toHaveBeenCalledTimes(1);
+    const saved = saveRun.mock.calls[0][0];
+    expect(saved.turns).toHaveLength(1);
+    expect(saved.turns[0].you).toBe(chip.textContent);
+    expect(saved.turns[0].text).not.toMatch(/I can only run/);
+    expect(saved.hops).toHaveLength(3);
+  });
+
+  it("a rejected fetch reports an engine error, never a DENY, and unlocks the composer", async () => {
+    render(<App />);
+    await screen.findByTestId("agent-run");
+    override.evalNetwork = true;
+    await userEvent.type(screen.getByTestId("composer-input"), "Run allowed");
+    await userEvent.click(screen.getByTestId("composer-send"));
+    await screen.findByText(/could not be reached.*fetch failed/);
+    expect(screen.queryByText("DENY", { selector: ".tag" })).toBeNull();
+    expect(screen.getByTestId("agent-status")).toHaveTextContent("Ready");
+    expect(screen.queryByTestId("verdict-banner")).toBeNull();
+    expect(screen.getByTestId("composer-send")).toHaveAccessibleDescription("Type a message to send.");
+    override.evalNetwork = false;
+    await userEvent.clear(screen.getByTestId("composer-input"));
+    await userEvent.type(screen.getByTestId("composer-input"), "Run allowed");
+    expect(screen.getByTestId("composer-send")).not.toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(screen.getByTestId("composer-send"));
+    await waitFor(() => expect(screen.getAllByTestId("turn-answer-text").at(-1)).toHaveTextContent("ALLOW. Both match."));
+  });
+
+  it("drops a held engine response that arrives after Reset", async () => {
+    let release;
+    override.evaluate = async () => new Promise((resolve) => { release = resolve; });
+    render(<App />);
+    await screen.findByTestId("agent-run");
+    await userEvent.type(screen.getByTestId("composer-input"), "Run allowed");
+    await userEvent.click(screen.getByTestId("composer-send"));
+    await userEvent.click(screen.getByTestId("reset"));
+    expect(screen.getByTestId("evidence-count")).toHaveTextContent("nothing run yet");
+    release(json({ decision: "allow", expected: "allow", scenario: "allowed", hops: [hop(1), hop(2), hop(3)], evidenceHops: [1, 2, 3].map((n) => ({ n, kind: "verdict", title: `hop ${n}`, label: `hop ${n}`, from: "agent", to: "gateway", verdict: "ok", mock: true, spec: { none: true, why: "mock", failure: "mock" } })) }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.getByTestId("evidence-count")).toHaveTextContent("nothing run yet");
+    expect(screen.queryByText(/Both match\./)).toBeNull();
+    expect(screen.queryByTestId("turn-answer-text")).toBeNull();
+    expect(screen.getByTestId("agent-status")).toHaveTextContent("Ready");
   });
 
   it("an API refusal and a network failure never claim success and leave the next prompt usable", async () => {
@@ -202,7 +258,8 @@ describe("canonical Agent run chat", () => {
     override.evalError = true;
     await userEvent.type(screen.getByTestId("composer-input"), "Run allowed");
     await userEvent.click(screen.getByTestId("composer-send"));
-    await screen.findByText(/The mock engine refused this request/);
+    await screen.findByText(/The mock engine returned HTTP 400/);
+    expect(screen.queryByText("DENY", { selector: ".tag" })).toBeNull();
     expect(screen.queryByTestId("verdict-banner")).toBeNull();
     override.evalError = false;
     await userEvent.clear(screen.getByTestId("composer-input"));
@@ -436,6 +493,17 @@ describe("talk track and presenter mode", () => {
     await userEvent.keyboard("{Escape}");
     expect(document.querySelector(".app--presenter")).toBeNull();
   });
+  it("presenter mode on Agent run retains the simulation, trap and unverified lines", async () => {
+    render(<App />);
+    await screen.findByTestId("agent-run");
+    await dismiss();
+    await userEvent.keyboard("p");
+    const say = await screen.findByTestId("presenter-say");
+    expect(say).toHaveTextContent("Everything is simulated.");
+    expect(say).toHaveTextContent("Walk the five scenarios.");
+    expect(say).toHaveTextContent("Fix the token mapping.");
+    expect(say).toHaveTextContent("The step order is our model.");
+  });
   it("presenter mode on the 3LO tab shows the 3LO entries", async () => {
     await ready();
     await dismiss();
@@ -566,6 +634,7 @@ describe("accessibility structure and display safety", () => {
     expect(screen.queryByTestId("menu-sheet")).not.toBeInTheDocument();
     expect(screen.getByTestId("three-lo-tab")).toBeInTheDocument();
     expect(screen.getByTestId("menu-button")).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByTestId("menu-button")).toHaveFocus();
   });
   it("keeps the industry picker in the phone sheet when the header control is hidden", async () => {
     await ready();

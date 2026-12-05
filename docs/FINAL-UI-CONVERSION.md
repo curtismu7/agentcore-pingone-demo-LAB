@@ -1,0 +1,86 @@
+# Final UI conversion: agentcore-pingone-demo-LAB
+
+Date: 2026-12-05
+Standard: `docs/specs/2026-11-29-final-ui-standard.md` @ `da1b968c1eb3b4824cc2a685fb261a6a5669a052`
+Branch: `final-ui/convert` · PR: to be opened after final review
+Classification: agent run **chat** · business story **yes** · Story **no** · take **no**
+State at the end: **implementation and local verification complete; independent final review and GitHub CI pending**
+
+## Source and divergence recheck
+
+Canonical packages were copied from the fixed AI-DEMO-Standalone snapshot above. Merged TopMenu PR #913 is the only allowed later delta, using `TopMenu.jsx` from `73f992b7`; open shared PRs #865/#868/#874/#887 are excluded.
+
+The final immutable comparison reports **92 files, zero mismatches**, with `components/Json.jsx` reported separately as the intentional adapter to canonical Rule 24 `JsonPane` rather than the snapshot's raw JSON component. **75 pinned file hashes match** their immutable sources; the 18 required generated pin sets pass in `web/src/pins.test.js`. Missing pins for error-boundary, talk-track, server shelf-link and hop-detail were classified, regenerated and added. No remaining BEHIND, MISSING or unreviewed DIVERGED runtime file is known.
+
+## Definition of done
+
+- [x] **2 Palette and shared packages:** canonical stylesheet at the fixed snapshot; package and stylesheet pins regenerated; comparisons above pass. Shared `main` has moved since the fixed snapshot and is not this conversion's oracle.
+- [x] **3 Header:** shared TopMenu with one View menu, current test IDs, Shelf link and phone menu. `check-shelf-link.mjs` reports `OK agentcore-pingone-demo-LAB` (link, route and compose). The isolated build has no Shelf URL, so canonical TopMenu correctly omits both the Shelf link and verification badge; a configured Shelf has one desktop badge and a separate phone-sheet badge, asserted by tests.
+- [x] **4 Mode modal:** canonical ModeModal says MOCK or REAL according to `/api/info`, not a generic simulation banner. The isolated production server reports `source: "mock", realAvailable: false`; Real stays disabled and was not invoked.
+- [x] **5 Agent run:** first/default tab remains a chat over the five existing M2M cases; Sequence default, Flow not offered. Only the three recorded in-process M2M hops enter canonical evidence, with legacy opaque request/response panes retained. Unknown input sends no request; 3LO/OBO get no invented evidence adapter. Final-hop-only denial and lab-owned, not live-gateway, hop teaching are covered by server tests.
+- [x] **6 Story:** N/A — this lab has neither Story mode nor a video take.
+- [x] **7 Ping names:** existing product nomenclature is retained. The vendored evidence lanes are unchanged (shared Gateway/Authorize labels await shared owner decision 9.4-2); there is no new lab-local override.
+- [x] **8 Airline default:** airlines remains the sole default and shows AirGuard Airlines. The four industry packs and scenario/custom config tests pass.
+- [x] **9 Take and e2e:** N/A — no take or shipped browser e2e exists. A production-Chromium production-build walk substitutes only for local verification, not for adding a release take.
+- [x] **10 Documentation and registry:** README, project agent guidance and Help list all seven tabs and the three distinct talk-track surfaces; generated talk-track/content-pack output has no drift. Existing `docs/shelf-entry.json` and its catalog D114 are unchanged.
+- [x] **11 Tests and static checks:** commands/results below. No compatibility IDs were added; legacy scenario hashes remain supported, with malformed/unknown/long/hostile values falling back to the safe first M2M case.
+- [x] **Browser:** production Chromium at 1600/1440/1000/375/812, light and dark; seven-tab walk at 1600 and 375 in both themes. Empty/starter state, long content, phone controls and focus, allowed and denied outcomes, Present, Real-unavailable, diagram playback, Talk track and Reset inspected. Screenshots were read; zero page/console errors, zero document/header horizontal overflow. Axe has only the moderate shared `landmark-unique` finding described below; no serious/critical findings.
+- [ ] **Independent review:** first review found **1 P1, 8 P2 and 5 P3**. Dispositions below; exact-final-HEAD independent re-review **PENDING**. Review diff is outside the repo at `../review/conversion.diff`.
+- [ ] **Publication/CI:** DRAFT PR and fresh green GitHub CI **PENDING**. Do not merge. PR #6 remains untouched; whichever of that PR and this conversion lands second must resolve the `Json.jsx`/`main.jsx` overlap.
+
+## First-review dispositions
+
+| Finding | Disposition and failing-first evidence |
+|---|---|
+| P1 — failed request became a DENY policy decision | Rejected fetch and HTTP 400 are engine errors, not ALLOWED/DENIED; composer recovers. Regressions in `web/src/App.test.jsx`. |
+| P2 — stale response can restore a Reset run | Request sequence/reset/unmount invalidation drops held results; rejected async results always release busy. Regressions cover Reset, network failure and retry. |
+| P2 — denial applied to all three recorded hops | All three engine steps ran; only the final rule/decision hop carries DENY. `server/test/evidenceHops.test.js` asserts the complete decision vector and final reasons. |
+| P2 — catalog lessons overclaim live JWT/PDP work | Lab-owned `spec` text describes only in-process mock behavior, preserves raw trace evidence, and tests reject external-check claims. |
+| P2 — Agent starter actors/views leave misleading blanks | Exact Agent/Gateway/Authorize starter cast and honest empty Topology/Tokens text; no browser, IdP, MCP, 3LO or OBO starter hop. |
+| P2 — Agent Present lost simulation/trap/unverified teaching | Agent uses the same relevant Present entries as M2M gate; regression asserts all four lines. |
+| P2 — phone lost shelf verification/hidden controls | Separate phone-sheet VerifyMark; responsive controls remain reachable through desktop compact tools or the sheet. No fake duplicate badge requirement when no Shelf exists. |
+| P2 — compact 601–1199px controls/tabs clipped | Lab-local `app.css` now lays out brand, tools and a wrapping seven-tab strip in ordered rows, leaving canonical TopMenu and vendored CSS unchanged. Browser matrix shows zero overflow. |
+| P3 — pin manifest and hash parser silently skipped files | Explicit 18-entry required manifest; unsupported/malformed/missing entries fail; JsonPane CSS pin retains generated two-space filename format. |
+| P3 — phone tab selection lost keyboard focus | Selection closes the sheet and restores focus to Menu; test focuses the returned control. |
+| P3 — exported saved chat could save the wrong turn | Save-run payload is tied to the current run's settled turn, with a regression preventing a later unknown error from replacing it. |
+| P3 — Help/README/agent guidance stale | Documents exact-title/ID prompt routing, five M2M + seven 3LO + 13 OBO cases, all seven tabs, current header controls and all script surfaces. |
+| P3 — Rule 24 strict checker exited before its strict check | Early `exit $status` moved to the end; strict immutable-oracle stylesheet and Rule 24 run both pass. |
+| P3 — browser harness rejected correct canonical responsive descendants | Harness-only fixes distinguish desktop/phone controls, absent Shelf/badges in the isolated no-Shelf deployment, and early `document.documentElement` access. Application code was not changed to suit invalid selector assumptions. |
+
+Focused failing-first receipts include `../logs/phone-sheet-failing-first.log`; final focused regressions pass **81/81** in `../logs/final-focused-tests.log`. First review HEAD was `510c76a`; its fixes are included in this candidate and require independent re-review of the new exact HEAD.
+
+## Verification evidence
+
+The final candidate gate is `../run-final-gate.sh`; successful result: `ALL CANDIDATE GATES EXITED 0`.
+
+| Check | Evidence/result |
+|---|---|
+| `npm test` | **128/128 server, 584/584 web (30 files), 24/24 scripts**, zero failures; `../logs/final-all-tests-candidate.log` |
+| `npm run build` | Vite production build, 688 modules, exit 0; size warning only; `../logs/final-build-candidate.log` |
+| `npm run doctor` | All Mock/offline/safety/scenario/vertical/diagram checks pass; isolated settings file absent; `../logs/final-doctor-candidate.log` |
+| `npm run talk-track` and `npm run content-pack` | Regenerated and validates; no generated-file drift afterward; `../logs/final-talk-track-candidate.log`, `../logs/final-content-candidate.log` |
+| CSS/pins | `check-css.sh .` and `check-pins.sh .` exit 0; token-definition and undefined-token notes only; `../logs/final-css-candidate.log`, `../logs/final-pins-candidate.log` |
+| Immutable canonical/pins | 92 comparisons, only named Json adapter, zero mismatches; 75 pinned hashes, zero mismatches; `../logs/final-canonical-candidate.log`, `../logs/final-pins-immutable-candidate.log` |
+| Stylesheet + Rule 24 | `STANDALONE_UI_CANONICAL=../isolated/standalone-ui-canonical.css RULE24_STRICT=1 bash scripts/check-ui-standard.sh`: canonical and pin both OK; `../logs/final-ui-standard-candidate.log` |
+| UI patterns | **7 pages: 7 clean, 0 with drift; 6 enforced, 0 failing**; `../logs/final-ui-patterns-candidate.log` |
+| Shelf + attribution | Shelf OK; 0 tracked credits and 0 post-rule commit credits; `../logs/final-shelf-candidate.log`, `../logs/final-attribution-candidate.log` |
+| Agent matrix | Ten viewport/theme cells: no page errors, console errors, document overflow or serious/critical axe findings; `../logs/browser-after-final-6.log`, `../after/` |
+| Full flow walk | Four desktop/phone light/dark cells cover all seven tabs and Reset: no page/console errors or overflow; `../logs/flow-walk-final-7.log`, `../after/flow-walk/` |
+
+Browser spot screenshots inspected include `../after/agent-run-light-1000.png`, `../after/agent-run-light-375.png`, `../after/agent-run-dark-1600.png`, and the full-flow light/dark gate, 3LO, OBO, Real, diagram and Talk-track images. Phone selection returns focus to Menu; header tool focus survives the walk.
+
+Air was unreachable at conversion start (SSH timeout), so the authorized local **Node 26.8.2** fallback ran tests/build. Tests and the server used isolated `HOME` and `STANDALONE_ENV=/nonexistent/none`; the self-started production server is PID `34262` on `http://127.0.0.1:7648`. No Docker rebuild, Real switch, tenant, AWS, deployment or credentials were used.
+
+## Known shared checker limitations / non-blocking advisories
+
+- Canonical `EvidenceColumn` plus this page's own landmark causes moderate `landmark-unique` on `#evpanel` in axe. No serious/critical finding was observed. The shared component remains byte-pinned; this is documented, not locally patched.
+- `check-motion-version.mjs .` is **red** in this workspace: it reports missing root Motion dependencies and rejects canonical `ArrowAnimation.jsx`. This workspace installs **motion 14.14.0 in `web`**, where the canonical Motion consumer lives. The failing output is in `../logs/final-motion-candidate.log`; the successful production build and immutable canonical hash match do not make this checker green. Shared Motion code and dependencies were not edited to appease it.
+- The shared stylesheet parser reports an unmatched-brace issue in the canonical `max-width: 1200px` container-query region. Both lab stylesheet copies match the fixed immutable source byte for byte; the canonical parser defect was not “fixed” in vendored files.
+- UI patterns reports legacy `VerifyMark.css` sub-13px type (advisory T5) and drift against newer shared `main` (V1), while all seven pages are clean. The fixed immutable stylesheet oracle passes; no later moving-main source was adopted.
+- Production build warns that its principal JS chunk exceeds 500 kB. The self-contained offline bundle is intentional for this conversion; no speculative dependency split was added.
+
+## Parked / blocked / expected red
+
+Parked: independent final review and draft publication only. Shared lane naming waits for owner decision 9.4-2; no local override invented.
+Blocked: none known for this conversion.
+Expected red: none expected against the fixed stylesheet oracle. Comparing this fixed-snapshot conversion against newer moving shared `main` reports V1 drift; CI pins the immutable commit URL instead. Final GitHub status is recorded on the DRAFT PR after publication.
