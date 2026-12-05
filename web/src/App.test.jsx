@@ -90,6 +90,7 @@ function mockFetch() {
   globalThis.fetch = vi.fn(async (url, opts = {}) => {
     calls.push({ url, opts });
     if (url.startsWith("/api/scenarios")) return override.scenarios ? override.scenarios() : json(STORY);
+    if (url === "/api/shelf") return override.shelf ? override.shelf() : json({});
     if (url === "/api/info") return override.info ? override.info() : json({ source: "mock", realAvailable: false, realReason: "Real mode is not available in this build: it needs a live AgentCore Runtime, a PingOne worker app and a person access token, all owner-configured. This lab ships the Mock engine; the shape it models is what a Real run would follow.", liveRefusal: "Mock only: this app has no Live engine (it refuses APD_MODE=live). Nothing here calls a gateway.", simulated: true });
     if (url === "/api/mode") { const b = JSON.parse(opts.body); if (b.source === "real") return json({ error: "conflict", message: "Real mode is not available in this build: it needs a live AgentCore Runtime, a PingOne worker app and a person access token, all owner-configured. This lab ships the Mock engine; the shape it models is what a Real run would follow." }, 409); return json({ source: b.source, realAvailable: false, realReason: "Real mode is not available in this build: it needs a live AgentCore Runtime, a PingOne worker app and a person access token, all owner-configured. This lab ships the Mock engine; the shape it models is what a Real run would follow.", simulated: true }); }
     if (url.startsWith("/api/three-lo") && !url.endsWith("/evaluate")) return override.lo ? override.lo(url, opts) : json(LO_STORY);
@@ -639,6 +640,7 @@ describe("accessibility structure and display safety", () => {
   it("Escape closes the phone sheet and returns focus to Menu; Escape does not re-open a sheet Present intentionally left open", async () => {
     await ready();
     await dismiss();
+    const visibleMenu = vi.spyOn(screen.getByTestId("menu-button"), "getClientRects").mockReturnValue([{}]);
     await userEvent.click(screen.getByTestId("menu-button"));
     await screen.findByTestId("menu-sheet");
     await userEvent.keyboard("{Escape}");
@@ -652,6 +654,83 @@ describe("accessibility structure and display safety", () => {
     expect(document.querySelector(".app--presenter")).not.toBeNull();
     expect(screen.queryByTestId("menu-sheet")).not.toBeInTheDocument();
     expect(screen.getByTestId("menu-button")).toHaveFocus();
+    visibleMenu.mockRestore();
+  });
+  it("Escape with the mode modal over an open phone sheet closes only the top modal", async () => {
+    let releaseInfo;
+    override.info = () => new Promise((resolve) => { releaseInfo = resolve; });
+    await ready();
+    await userEvent.click(screen.getByTestId("menu-button"));
+    await screen.findByTestId("menu-sheet");
+    releaseInfo(json({ source: "mock", realAvailable: false, version: "0.1.0" }));
+    await screen.findByTestId("mode-modal");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByTestId("mode-modal")).not.toBeInTheDocument());
+    expect(screen.getByTestId("menu-sheet")).toBeInTheDocument();
+    expect(screen.getByTestId("menu-button")).toHaveAttribute("aria-expanded", "true");
+  });
+  it("Escape closes a top dialog, not a phone sheet left open when Menu became hidden on resize", async () => {
+    await ready();
+    await dismiss();
+    const menu = screen.getByTestId("menu-button");
+    const visibleMenu = vi.spyOn(menu, "getClientRects").mockReturnValue([{}]);
+    await userEvent.click(menu);
+    await screen.findByTestId("menu-sheet");
+    visibleMenu.mockReturnValue([]);
+    await userEvent.click(screen.getByTestId("help-link"));
+    await screen.findByTestId("help-dialog");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByTestId("help-dialog")).not.toBeInTheDocument());
+    expect(screen.getByTestId("menu-sheet")).toBeInTheDocument();
+    expect(menu).toHaveAttribute("aria-expanded", "true");
+    visibleMenu.mockRestore();
+  });
+  it("does not let a sheet hidden below a phone dialog intercept the dialog's Escape", async () => {
+    await ready();
+    await dismiss();
+    const visibleMenu = vi.spyOn(screen.getByTestId("menu-button"), "getClientRects").mockReturnValue([{}]);
+    await userEvent.click(screen.getByTestId("menu-button"));
+    await userEvent.click(within(await screen.findByTestId("menu-sheet")).getByRole("button", { name: "Talk track", exact: true }));
+    await screen.findByTestId("talk-track-dialog");
+    await userEvent.click(screen.getByTestId("menu-button"));
+    await screen.findByTestId("menu-sheet");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByTestId("talk-track-dialog")).not.toBeInTheDocument());
+    expect(screen.getByTestId("menu-sheet")).toBeInTheDocument();
+    visibleMenu.mockRestore();
+  });
+  it("shows the M2M introduction only on Agent run and M2M gate, not unrelated flow tabs", async () => {
+    await ready();
+    expect(document.querySelector(".page-intro")).toHaveTextContent("intro text");
+    for (const name of ["USER_FEDERATION (3LO)", "On-behalf-of", "Real", "Diagram", "Talk track"]) {
+      await userEvent.click(nav().getByRole("link", { name }));
+      expect(document.querySelector(".page-intro")).toBeNull();
+    }
+    await userEvent.click(nav().getByRole("link", { name: "M2M gate" }));
+    expect(document.querySelector(".page-intro")).toHaveTextContent("intro text");
+    await userEvent.click(nav().getByRole("link", { name: "Agent run" }));
+    expect(document.querySelector(".page-intro")).toHaveTextContent("intro text");
+  });
+  it("uses the existing ShelfLink integration in the shared header and phone sheet, without TopMenu's later shelf prop", async () => {
+    override.shelf = async () => json({ shelfUrl: "https://shelf.example.invalid" });
+    await ready();
+    expect(await document.querySelector(".top-menu__row").querySelector(".shelf-link")).not.toBeNull();
+    await userEvent.click(screen.getByTestId("menu-button"));
+    expect(await within(await screen.findByTestId("menu-sheet")).findByRole("link", { name: "Shelf" })).toBeInTheDocument();
+    expect(screen.getByTestId("top-menu").querySelector("[data-testid=shelf-link]")).toBeNull();
+    expect(within(document.querySelector(".top-menu__row")).getAllByRole("link", { name: "Shelf" })).toHaveLength(1);
+  });
+  it("keeps two independent verification marks when Shelf resolves for both desktop and phone", async () => {
+    override.shelf = async () => json({
+      shelfUrl: "https://shelf.example.invalid",
+      demos: [{ id: "agentcore-pingone-demo-lab", verification: { status: "verified", label: "Verified" } }],
+    });
+    await ready();
+    await waitFor(() => expect(within(document.querySelector(".top-menu__row .top-menu__extra")).getAllByText("Verified")).toHaveLength(1));
+    await userEvent.click(screen.getByTestId("menu-button"));
+    const sheet = await screen.findByTestId("menu-sheet");
+    expect(await within(sheet).findByRole("link", { name: "Shelf" })).toBeInTheDocument();
+    expect(within(sheet).getAllByText("Verified")).toHaveLength(1);
   });
   it("keyboard-activate every phone sheet tool that closes: its action stays usable and focus lands on an opened dialog or Menu", async () => {
     override.info = async () => json({ source: "mock", realAvailable: false, version: "0.1.0" });

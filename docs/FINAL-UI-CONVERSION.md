@@ -8,7 +8,7 @@ State at the end: **implementation and local verification complete; independent 
 
 ## Source and divergence recheck
 
-Canonical packages were copied from the fixed AI-DEMO-Standalone snapshot above. Merged TopMenu PR #913 is the only allowed later delta, using `TopMenu.jsx` from `73f992b7`; open shared PRs #865/#868/#874/#887 are excluded.
+Canonical packages were copied from the fixed AI-DEMO-Standalone snapshot above. TopMenu is byte-identical to that snapshot plus exactly merged #913's `A−, smaller text` and `A+, larger text` labels, with its generated hash pin regenerated from those bytes. Later Shelf-fetching changes from #888/#893 are excluded and the lab retains its separate `ShelfLink` integration. Shared #874/#887 merged after the snapshot and remain excluded; #865/#868 are not on shared `main`.
 
 The final immutable comparison reports **92 files, zero mismatches**, with `components/Json.jsx` reported separately as the intentional adapter to canonical Rule 24 `JsonPane` rather than the snapshot's raw JSON component. **75 pinned file hashes match** their immutable sources; the 18 required generated pin sets pass in `web/src/pins.test.js`. Missing pins for error-boundary, talk-track, server shelf-link and hop-detail were classified, regenerated and added. No remaining BEHIND, MISSING or unreviewed DIVERGED runtime file is known.
 
@@ -57,7 +57,18 @@ Independent review of `f7fe522e0c0f1d20480f9f6f6147086325e68133` found no P0–P
 - **P3 `.section-label` has no own CSS rule:** not a functional conversion defect. The text is readable, inherits the popover layout, and correctly labels the Theme and Text-size groups. The canonical TopMenu/stylesheet remain immutable in this conversion.
 - **Pre-existing unused `ModeToggle.jsx` and duplicate root `standalone-ui.css`:** left alone under the scoped-touch rule; neither is imported by the new shell. No unrelated cleanup.
 
-The exact corrected HEAD must receive a fresh independent review before publication; the first clean verdict above does not approve the later keyboard fix. Test and browser totals in the final gate below supersede earlier candidate totals.
+The exact corrected HEAD must receive a fresh independent review before publication; the first clean verdict above does not approve any later fix. Test and browser totals in the final gate below supersede earlier candidate totals.
+
+### Provenance and dialog-layer review of `cab3112`
+
+Independent review of `cab31124eb562218fb15738834fad5865abe47c9` returned **NOT CLEAN: one P2, two conversion P3s and one pre-existing P3**, with no P0/P1 (`../logs/independent-review-cab3112.log`; full report `/Users/cmuir/.claude/plans/you-are-a-fresh-kind-riddle-of-b4172ab0-dd64-4bd8-afc5-1bb64a5dae90.md`). The following scoped remediation now requires a new exact-HEAD review:
+
+- **P2 TopMenu source boundary:** re-vendored the immutable snapshot plus only #913's two text-size labels; removed all later #888/#893 Shelf-fetching code and restored the separate desktop/phone ShelfLink child. Added a fixed source-hash provenance test, regenerated the TopMenu pin, and changed the external canonical/pin oracles to accept only this four-line delta. The test fails against the prior source (`../logs/top-menu-provenance-failing-first.log`), then passes. 92 canonical comparisons and 75 pins again report zero mismatches.
+- **P3 modal/sheet Escape priority:** the lab-owned header Escape adapter defers to open dialogs, so delayed `/api/info` opening ModeModal over the phone sheet lets Escape close only the modal. It also refuses to act for a Menu with no rendered client rectangle after resize. Failing-first: `../logs/review-cab3112-findings-failing-first.log`; regression and production-Chromium passes cover both cases.
+- **P3 non-modal Talk-track layering:** Talk-track remains the pinned non-modal dialog. Only when its panel is open behind a newly reopened sheet does the lab adapter close Talk-track on Escape, leaving the sheet for a separate Escape. Canonical TopMenu, FloatingDialog and TalkTrackDialog source is unchanged.
+- **Pre-existing P3 M2M intro placement:** the unchanged intro copy is now scoped to Agent run and M2M gate, rather than appearing above unrelated 3LO/OBO/Real/Diagram/Talk-track pages. The regression checks every tab; production screenshots show the corrected 3LO/OBO layouts.
+
+Focused App regressions finish **70/70** in `../logs/review-cab3112-findings-green-5.log`. Production Chromium passes delayed-info modal priority, resized stale-sheet Help priority, Talk-track-under-sheet priority and all earlier keyboard/focus checks in both themes (`../logs/phone-keyboard-final.log`). Fresh ten-cell matrices and four seven-tab walks follow remediation (`../logs/browser-after-final-9.log`, `../logs/flow-walk-final-9.log`); representative desktop, compact and phone screenshots were inspected with no visible regression.
 
 ## Verification evidence
 
@@ -65,8 +76,8 @@ The final candidate gate is `../run-final-gate.sh`; successful result: `ALL CAND
 
 | Check | Evidence/result |
 |---|---|
-| `npm test` | **128/128 server, 589/589 web (30 files), 24/24 scripts**, zero failures; `../logs/final-all-tests-candidate.log` |
-| `npm run build` | Vite production build, 688 modules, exit 0; size warning only; `../logs/final-build-candidate.log` |
+| `npm test` | **128/128 server, 595/595 web (30 files), 25/25 scripts**, zero failures; `../logs/final-all-tests-candidate.log` |
+| `npm run build` | Vite production build, 689 modules, exit 0; size warning only; `../logs/final-build-candidate.log` |
 | `npm run doctor` | All Mock/offline/safety/scenario/vertical/diagram checks pass; isolated settings file absent; `../logs/final-doctor-candidate.log` |
 | `npm run talk-track` and `npm run content-pack` | Regenerated and validates; no generated-file drift afterward; `../logs/final-talk-track-candidate.log`, `../logs/final-content-candidate.log` |
 | CSS/pins | `check-css.sh .` and `check-pins.sh .` exit 0; token-definition and undefined-token notes only; `../logs/final-css-candidate.log`, `../logs/final-pins-candidate.log` |
@@ -74,8 +85,8 @@ The final candidate gate is `../run-final-gate.sh`; successful result: `ALL CAND
 | Stylesheet + Rule 24 | `STANDALONE_UI_CANONICAL=../isolated/standalone-ui-canonical.css RULE24_STRICT=1 bash scripts/check-ui-standard.sh`: canonical and pin both OK; `../logs/final-ui-standard-candidate.log` |
 | UI patterns | `check-ui-patterns.mjs --root .. --app agentcore-pingone-demo-LAB --canonical ../isolated/standalone-ui-canonical.css`: **7 pages: 7 clean, 0 with drift; 6 enforced, 0 failing**; advisory T5 rows only; `../logs/final-ui-patterns-candidate.log` |
 | Shelf + attribution | Shelf OK; 0 tracked credits and 0 post-rule commit credits; `../logs/final-shelf-candidate.log`, `../logs/final-attribution-candidate.log` |
-| Agent matrix | Ten viewport/theme cells: no page errors, console errors, document overflow or serious/critical axe findings; `../logs/browser-after-final-7.log`, `../after/` |
-| Full flow walk | Four desktop/phone light/dark cells cover all seven tabs, phone pointer tool toggling and Reset: no page/console errors or overflow; `../logs/flow-walk-final-8.log`, `../after/flow-walk/` |
+| Agent matrix | Ten viewport/theme cells: no page errors, console errors, document overflow or serious/critical axe findings; `../logs/browser-after-final-9.log`, `../after/` |
+| Full flow walk | Four desktop/phone light/dark cells cover all seven tabs, phone pointer tool toggling and Reset: no page/console errors or overflow; `../logs/flow-walk-final-9.log`, `../after/flow-walk/` |
 | Phone keyboard/focus | Light/dark desktop/phone Escape, Enter activation and dialog close transitions restore their proper visible control; screenshots inspected; `../logs/phone-keyboard-final.log`, `../after/phone-keyboard/` |
 
 Browser spot screenshots inspected include `../after/agent-run-light-1000.png`, `../after/agent-run-light-375.png`, `../after/agent-run-dark-1600.png`, and the full-flow light/dark gate, 3LO, OBO, Real, diagram and Talk-track images. Phone selection returns focus to Menu; header tool focus survives the walk.

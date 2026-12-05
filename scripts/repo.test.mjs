@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
@@ -12,6 +13,15 @@ test('the files the standalone rules ask for are present, and the old SE/k8s and
     assert.ok(fs.existsSync(path.join(root, f)), f);
   }
   for (const f of ['k8s', 'scripts/k8s.test.mjs', '.env.example', 'web/src/tokens.css', 'web/src/components/diagram']) assert.ok(!fs.existsSync(path.join(root, f)), `${f} must not exist`);
+});
+
+test('TopMenu is the fixed snapshot plus only #913 text-size names; later Shelf fetching stays excluded', () => {
+  const topMenu = read('web/src/top-menu/TopMenu.jsx');
+  // Generated from immutable snapshot da1b968c after applying exactly the two labels in merged #913.
+  assert.equal(createHash('sha256').update(topMenu).digest('hex'), '1ae69ee05b71a9d016d6f1a2ed0856a79a59373523ef95800f568354bfb76858');
+  assert.match(topMenu, /aria-label="A−, smaller text"/);
+  assert.match(topMenu, /aria-label="A\+, larger text"/);
+  assert.doesNotMatch(topMenu, /\bshelfHref\b|\bfetchedShelf\b|\baskShelf\b/);
 });
 
 test('the shelf entry is valid and portable: relative composeFile, loopback url, health path, catalog id D114, no hosted fields', () => {

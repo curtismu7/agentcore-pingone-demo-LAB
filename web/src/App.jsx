@@ -10,6 +10,7 @@ import AgentRunTab from "./AgentRunTab";
 import { getJson, resetWorkspace, requestModeSwitch } from "./api";
 import { NO_LIVE, RELEASE_BANNER } from "./releaseText";
 import ModeModal from "./mode-modal/ModeModal.jsx";
+import ShelfLink from "./components/ShelfLink.jsx";
 import VerifyMark from "./components/VerifyMark.jsx";
 import TopMenu, { applyFontSize } from "./top-menu/TopMenu.jsx";
 import ReleaseNotes from "./top-menu/ReleaseNotes.jsx";
@@ -111,15 +112,30 @@ export default function App() {
   // Canonical TopMenu owns the phone sheet; this lab adapter restores keyboard focus without changing its pinned bytes.
   useEffect(() => {
     const on = (e) => {
-      if (e.key !== "Escape" || e.defaultPrevented || menuButton()?.getAttribute("aria-expanded") !== "true") return;
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      const menu = menuButton();
+      // A rotated/resized desktop header can retain a stale phone sheet, but its hidden Menu cannot own keys.
+      if (menu?.getAttribute("aria-expanded") !== "true" || !menu.getClientRects().length) return;
+      const dialogs = [...document.querySelectorAll('[role="dialog"], [aria-modal="true"]')];
+      if (dialogs.length) {
+        // Talk-track is intentionally non-modal and normally closes only from its own focus. If Menu reopened a
+        // sheet underneath it, close that panel instead of trapping the top dialog behind the lower sheet.
+        const talk = dialogs.length === 1 && talkOpen && dialogs[0].dataset.testid === "talk-track-dialog" ? dialogs[0] : null;
+        if (talk && !talk.contains(e.target)) {
+          e.preventDefault();
+          e.stopPropagation();
+          setTalkOpen(false);
+        }
+        return;
+      }
       e.preventDefault();
       e.stopPropagation(); // App's Escape below is Present-only; it must not undo a phone-sheet Present action.
-      menuButton()?.click();
-      menuButton()?.focus({ preventScroll: true });
+      menu.click();
+      menu.focus({ preventScroll: true });
     };
     document.addEventListener("keydown", on, true);
     return () => document.removeEventListener("keydown", on, true);
-  }, []);
+  }, [talkOpen]);
   const focusMenuAfterTool = (event) => {
     const control = event.target.closest(".sheet__tools button, .sheet__tools a[href]");
     if (!control) return;
@@ -203,7 +219,6 @@ export default function App() {
           version={info?.version || null}
           onVersion={info?.version ? openNotes : undefined}
           onReset={reset}
-          shelf
           extra={<VerifyMark id="agentcore-pingone-demo-lab" />}
         >
           <nav className="sheet__nav" aria-label="Lab sections">
@@ -218,13 +233,14 @@ export default function App() {
             </label>
             <VerifyMark id="agentcore-pingone-demo-lab" className="sheet__verify" />
           </nav>
+          <ShelfLink />
         </TopMenu>
       </header>
       <div className="accent-rule" aria-hidden="true" />
       <main className="page">
         {error && <p className="app-error" role="alert">Could not load the lab ({error}). Is the server running?</p>}
         <p className="sr-only" role="status" aria-live="polite">{resetMsg}</p>
-        {!presenter && story && <p className="intro page-intro">{story.intro}</p>}
+        {!presenter && story && (tab === "agent" || tab === "gate") && <p className="intro page-intro">{story.intro}</p>}
         <div id={`panel-${tab}`} className="page-panel" data-testid="panel">
           {RELEASE_TABS.includes(tab) && <p className="banner banner--release" role="note" data-testid="release-banner">{RELEASE_BANNER}</p>}
           <ErrorBoundary resetKey={`${tab}|${vertical}`}>
